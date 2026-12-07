@@ -57,3 +57,11 @@ local-ci-report.txt
 secrets/
 
 /.pdfa11y/
+
+# graphify local artifacts
+graphify-out/cache/
+graphify-out/cost.json
+graphify-out/graph.html
+graphify-out/.graphify_*
+.claude/.cc-writes/
+.claude/skills/graphify/.graphify_version
