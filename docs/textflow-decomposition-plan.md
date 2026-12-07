@@ -1,6 +1,6 @@
 # TextFlow decomposition plan
 
-`canvas.TextFlow` (`canvas/textflow.go`) is a god object. It holds about 100 fields and about 250 methods spread over about 40 files, so
+`canvas.TextFlow` (`canvas/textflow.go`) is a god object. It holds about 80 fields and about 250 methods spread over about 40 files, so
 every editor feature in `canvas/` connects to it. The knowledge graph shows it bridging about 30 communities (betweenness 0.055).
 
 ## Findings
