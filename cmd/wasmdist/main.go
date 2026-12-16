@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/elaous/gojiberry/wasmserve"
 )
@@ -29,19 +31,29 @@ func run(args []string, out io.Writer) error {
 	brotli := fs.String("brotli", "auto", `the brotli tool: "auto" finds it on the PATH and writes only .gz when it is missing, "off" writes only .gz, or a path`)
 	minSize := fs.Int64("min", 1024, "leave files smaller than this many bytes alone")
 	sw := fs.Bool("sw", true, "write sw.js, a service worker that keeps the app (index.html, wasm_exec.js, main.wasm) in the browser by the version of its contents")
+	extra := fs.String("shell", "", "comma-separated files, besides the defaults, that sw.js keeps (for example sandbox.html,boot.js)")
 	serve := fs.String("serve", "", "after compressing, serve the directory on this address (for example localhost:8080)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: wasmdist [-brotli auto|off|PATH] [-min BYTES] [-serve ADDR] DIR")
+		return fmt.Errorf("usage: wasmdist [-brotli auto|off|PATH] [-min BYTES] [-shell FILES] [-serve ADDR] DIR")
 	}
 	dir := fs.Arg(0)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return fmt.Errorf("wasmdist: %s is not a directory", dir)
 	}
 	if *sw {
-		script, err := wasmserve.ServiceWorker(os.DirFS(dir), nil)
+		var shell []string
+		if *extra != "" {
+			shell = append(shell, wasmserve.DefaultShell...)
+			for _, name := range strings.Split(*extra, ",") {
+				if name = strings.TrimSpace(name); name != "" && !slices.Contains(shell, name) {
+					shell = append(shell, name)
+				}
+			}
+		}
+		script, err := wasmserve.ServiceWorker(os.DirFS(dir), shell, wasmserve.DefaultLazy...)
 		switch {
 		case err != nil:
 			say("wasmdist: no sw.js written (%v)\n", err)

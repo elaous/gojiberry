@@ -129,7 +129,7 @@ Dockerfile, both are precompressed by `wasmdist`, and nothing else is needed on 
 
 ### The service worker (repeat visits and no connection)
 
-`wasmdist` also writes `sw.js` next to `index.html` (`-sw=false` leaves it out), and the showcase page registers
+`wasmdist` also writes `sw.js` next to `index.html` (`-sw=false` leaves it out; `-shell sandbox.html,boot.js` adds files to the ones it keeps), and the showcase page registers
 it. It keeps `index.html`, `wasm_exec.js` and `main.wasm` in a cache named for a hash of their contents, so a
 repeat visit starts with no request for the 30 MB program, and the app opens without a connection (its documents
 are in the browser; the file formats too once they have been used). A new build is a new `sw.js` (the version is in its text), the browser installs it, and the
