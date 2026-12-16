@@ -63,6 +63,31 @@ func TestRunWritesGzipSiblingsAndReportsThem(t *testing.T) {
 	}
 }
 
+func TestShellFlagAddsFilesToTheServiceWorker(t *testing.T) {
+	dir, _ := site(t)
+	if err := os.WriteFile(filepath.Join(dir, "sandbox.html"), []byte("<p>sandbox</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{{[]string{"-brotli", "off", "-shell", "sandbox.html", dir}, true}, {[]string{"-brotli", "off", dir}, false}} {
+		if err := run(tc.args, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		sw, err := os.ReadFile(filepath.Join(dir, "sw.js"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(sw), `"sandbox.html"`); got != tc.want {
+			t.Errorf("%v: sw.js lists sandbox.html = %v; want %v", tc.args, got, tc.want)
+		}
+		if !strings.Contains(string(sw), `"main.wasm"`) {
+			t.Errorf("%v: the default files are gone from sw.js", tc.args)
+		}
+	}
+}
+
 func TestRunNeedsOneDirectory(t *testing.T) {
 	var out bytes.Buffer
 	if err := run(nil, &out); err == nil || !strings.Contains(err.Error(), "usage") {
