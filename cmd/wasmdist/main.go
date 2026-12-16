@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/elaous/gojiberry/wasmserve"
@@ -45,7 +46,12 @@ func run(args []string, out io.Writer) error {
 	if *sw {
 		var shell []string
 		if *extra != "" {
-			shell = append(append(shell, wasmserve.DefaultShell...), strings.Split(*extra, ",")...)
+			shell = append(shell, wasmserve.DefaultShell...)
+			for _, name := range strings.Split(*extra, ",") {
+				if name = strings.TrimSpace(name); name != "" && !slices.Contains(shell, name) {
+					shell = append(shell, name)
+				}
+			}
 		}
 		script, err := wasmserve.ServiceWorker(os.DirFS(dir), shell, wasmserve.DefaultLazy...)
 		switch {

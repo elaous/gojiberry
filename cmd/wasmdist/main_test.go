@@ -71,7 +71,7 @@ func TestShellFlagAddsFilesToTheServiceWorker(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		want bool
-	}{{[]string{"-brotli", "off", "-shell", "sandbox.html", dir}, true}, {[]string{"-brotli", "off", dir}, false}} {
+	}{{[]string{"-brotli", "off", "-shell", " sandbox.html,,main.wasm,", dir}, true}, {[]string{"-brotli", "off", dir}, false}} {
 		if err := run(tc.args, io.Discard); err != nil {
 			t.Fatal(err)
 		}
@@ -81,6 +81,9 @@ func TestShellFlagAddsFilesToTheServiceWorker(t *testing.T) {
 		}
 		if got := strings.Contains(string(sw), `"sandbox.html"`); got != tc.want {
 			t.Errorf("%v: sw.js lists sandbox.html = %v; want %v", tc.args, got, tc.want)
+		}
+		if n := strings.Count(string(sw), `"main.wasm"`); n != 1 {
+			t.Errorf("%v: sw.js lists main.wasm %d times", tc.args, n)
 		}
 		if !strings.Contains(string(sw), `"main.wasm"`) {
 			t.Errorf("%v: the default files are gone from sw.js", tc.args)
