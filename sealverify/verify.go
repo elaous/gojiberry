@@ -134,9 +134,17 @@ func (r *runner) run() {
 		return
 	}
 	r.report.Manifest = m
-	r.add("manifest", StatusPass, "ok", manifestValues(p, m, rawManifest)...)
+	values = manifestValues(p, m, rawManifest)
+	if p.Version != "" && p.Version != strings.TrimPrefix(m.Version, "evidencelock/") {
+		r.fail("manifest", "pointer-version-mismatch", nil, append(values, Value{"pointer_version", p.Version})...)
+		r.skipFrom("signature", "signer", "chunks", "timestamp", "video")
+		return
+	}
+	r.add("manifest", StatusPass, "ok", values...)
 	if d.Method == MethodFolder {
-		r.report.VideoURL = strings.TrimSuffix(r.report.VideoURL, "/") + "/" + url.PathEscape(m.FileName)
+		if folder, err := parseHTTPURL(r.report.VideoURL); err == nil {
+			r.report.VideoURL = directoryOf(folder).String() + url.PathEscape(m.FileName)
+		}
 	}
 
 	sig, trusted := r.checkSignature(p, m, rawManifest)
@@ -172,7 +180,7 @@ func manifestValues(p Pointers, m *Manifest, raw []byte) []Value {
 func equalHex(a, b string) bool {
 	x, errX := hex.DecodeString(a)
 	y, errY := hex.DecodeString(b)
-	return errX == nil && errY == nil && subtle.ConstantTimeCompare(x, y) == 1
+	return errX == nil && errY == nil && len(x) == 32 && len(y) == 32 && subtle.ConstantTimeCompare(x, y) == 1
 }
 
 func (r *runner) checkSignature(p Pointers, m *Manifest, rawManifest []byte) (sig []byte, trusted bool) {
@@ -231,7 +239,7 @@ func (r *runner) checkSignature(p Pointers, m *Manifest, rawManifest []byte) (si
 	return sig, sigOK && signerOK
 }
 
-func (r *runner) checkChunks(p Pointers, m *Manifest) [][32]byte {
+func (r *runner) checkChunks(p Pointers, m *Manifest) []byte {
 	vals := []Value{{"url", p.Chunks}, {"chunk_count", strconv.FormatInt(m.ChunkCount, 10)}}
 	raw, err := r.f.Get(r.ctx, p.Chunks, m.ChunkCount*32)
 	if err != nil {
@@ -245,11 +253,7 @@ func (r *runner) checkChunks(p Pointers, m *Manifest) [][32]byte {
 		r.fail("chunks", "chunks-length", nil, append(vals, Value{"length", strconv.Itoa(len(raw))})...)
 		return nil
 	}
-	leaves := make([][32]byte, m.ChunkCount)
-	for i := range leaves {
-		copy(leaves[i][:], raw[i*32:])
-	}
-	root, err := MerkleRoot(leaves)
+	root, err := merkleRootOfBytes(raw)
 	if err != nil {
 		r.fail("chunks", "merkle-error", err, vals...)
 		return nil
@@ -265,7 +269,7 @@ func (r *runner) checkChunks(p Pointers, m *Manifest) [][32]byte {
 		return nil
 	}
 	r.add("chunks", StatusPass, "ok", vals...)
-	return leaves
+	return raw
 }
 
 func (r *runner) checkTimestamp(p Pointers, m *Manifest, sig []byte) {
@@ -285,15 +289,16 @@ func (r *runner) checkTimestamp(p Pointers, m *Manifest, sig []byte) {
 	vals = append(vals, Value{"status", strconv.Itoa(ts.Status)}, Value{"hash_algorithm", ts.HashAlgorithm},
 		Value{"imprint", hex.EncodeToString(ts.Imprint)}, Value{"imprint.expected", hex.EncodeToString(want[:])},
 		Value{"gen_time", ts.GenTime.UTC().Format(time.RFC3339)}, Value{"created_at", m.CreatedAt},
-		Value{"skew_seconds", strconv.FormatInt(int64(ts.GenTime.Sub(created).Seconds()), 10)})
+		Value{"skew_seconds", strconv.FormatInt(ts.GenTime.Unix()-created.Unix(), 10)})
 	if subtle.ConstantTimeCompare(ts.Imprint, want[:]) != 1 {
 		r.fail("timestamp", "imprint-mismatch", nil, vals...)
 		return
 	}
-	r.add("timestamp", StatusPass, "ok", vals...)
+	vals = append(vals, Value{"tsa_chain_validated", "false"})
+	r.add("timestamp", StatusPass, "imprint-ok-time-unauthenticated", vals...)
 }
 
-func (r *runner) checkVideo(m *Manifest, leaves [][32]byte) {
+func (r *runner) checkVideo(m *Manifest, leaves []byte) {
 	video := r.report.VideoURL
 	vals := []Value{{"url", video}, {"size.manifest", strconv.FormatInt(m.Size, 10)}}
 	if leaves == nil {
@@ -303,7 +308,7 @@ func (r *runner) checkVideo(m *Manifest, leaves [][32]byte) {
 	if resp, err := r.f.Head(r.ctx, video); err == nil {
 		r.report.ContentType = resp.Header["content-type"]
 	}
-	buf := make([]byte, m.ChunkSize)
+	buf := make([]byte, min(m.ChunkSize, m.Size))
 	whole := sha256.New()
 	var verified int64
 	var bad []string
@@ -330,7 +335,7 @@ func (r *runner) checkVideo(m *Manifest, leaves [][32]byte) {
 		}
 		whole.Write(chunk)
 		leaf := MerkleLeaf(chunk)
-		if subtle.ConstantTimeCompare(leaf[:], leaves[i][:]) == 1 {
+		if subtle.ConstantTimeCompare(leaf[:], leaves[i*32:i*32+32]) == 1 {
 			verified++
 		} else if len(bad) < 10 {
 			bad = append(bad, strconv.FormatInt(i, 10))

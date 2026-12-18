@@ -69,7 +69,18 @@ func resolve(base *url.URL, ref string) (string, error) {
 	if _, err := parseHTTPURL(abs.String()); err != nil {
 		return "", err
 	}
+	if base.Scheme == "https" && abs.Scheme != "https" {
+		return "", fmt.Errorf("%q downgrades an https video to %s", abs.String(), abs.Scheme)
+	}
 	return abs.String(), nil
+}
+
+func withEscapedPath(u *url.URL, escaped string) *url.URL {
+	out := *u
+	out.RawQuery, out.Fragment, out.RawFragment = "", "", ""
+	out.Path, _ = url.PathUnescape(escaped)
+	out.RawPath = escaped
+	return &out
 }
 
 func resolvePointers(base *url.URL, p Pointers) (Pointers, error) {
@@ -92,16 +103,13 @@ func resolvePointers(base *url.URL, p Pointers) (Pointers, error) {
 }
 
 func siblingPointers(dir *url.URL) Pointers {
-	name := func(n string) string { return dir.ResolveReference(&url.URL{Path: n}).String() }
+	name := func(n string) string { return withEscapedPath(dir, dir.EscapedPath()+n).String() }
 	return Pointers{Manifest: name("manifest.json"), Signature: name("manifest.sig"), Timestamp: name("manifest.tsr"), Pubkey: name("signer.pub.pem"), Chunks: name("chunks.bin")}
 }
 
 func directoryOf(u *url.URL) *url.URL {
-	d := *u
-	d.RawQuery, d.Fragment, d.RawFragment = "", "", ""
-	d.Path = d.Path[:strings.LastIndex(d.Path, "/")+1]
-	d.RawPath = ""
-	return &d
+	ep := u.EscapedPath()
+	return withEscapedPath(u, ep[:strings.LastIndex(ep, "/")+1])
 }
 
 // Discover tries headers, sibling manifest, sidecar, then manual pointers.
@@ -132,10 +140,12 @@ func Discover(ctx context.Context, f Fetcher, videoURL string, manual Pointers) 
 	}
 	dir := directoryOf(video)
 	sibling := siblingPointers(dir)
-	if _, err := f.Get(ctx, sibling.Manifest, maxManifestBytes); err == nil {
-		return use(MethodSibling, sibling)
-	} else {
+	if probe, err := f.Get(ctx, sibling.Manifest, maxManifestBytes); err != nil {
 		note(MethodSibling, outcomeFor(err), err.Error())
+	} else if _, err := ParseManifest(probe); err != nil {
+		note(MethodSibling, "invalid", err.Error())
+	} else {
+		return use(MethodSibling, sibling)
 	}
 	if p, err := fromSidecar(ctx, f, video); err == nil {
 		return use(MethodSidecar, p)
@@ -174,10 +184,7 @@ func fromHeaders(ctx context.Context, f Fetcher, video *url.URL) (Pointers, erro
 }
 
 func fromSidecar(ctx context.Context, f Fetcher, video *url.URL) (Pointers, error) {
-	side := *video
-	side.RawQuery, side.Fragment = "", ""
-	side.Path += ".evidence.json"
-	side.RawPath = ""
+	side := withEscapedPath(video, video.EscapedPath()+".evidence.json")
 	raw, err := f.Get(ctx, side.String(), maxSidecarBytes)
 	if err != nil {
 		return Pointers{}, err
@@ -194,7 +201,7 @@ func fromSidecar(ctx context.Context, f Fetcher, video *url.URL) (Pointers, erro
 			return Pointers{}, errors.New("sidecar lacks " + k)
 		}
 	}
-	p, err := resolvePointers(&side, Pointers{Manifest: fields["evidence-manifest"], Signature: fields["evidence-signature"], Timestamp: fields["evidence-timestamp"], Pubkey: fields["evidence-pubkey"], Chunks: fields["evidence-chunks"]})
+	p, err := resolvePointers(side, Pointers{Manifest: fields["evidence-manifest"], Signature: fields["evidence-signature"], Timestamp: fields["evidence-timestamp"], Pubkey: fields["evidence-pubkey"], Chunks: fields["evidence-chunks"]})
 	p.Version = fields["evidence-version"]
 	return p, err
 }

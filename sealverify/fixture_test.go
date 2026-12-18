@@ -129,7 +129,7 @@ type tsrInfo struct {
 	Policy  asn1.ObjectIdentifier
 	Imprint tsrImprint
 	Serial  *big.Int
-	GenTime time.Time `asn1:"generalized"`
+	GenTime asn1.RawValue
 }
 
 type tsrEncap struct {
@@ -166,11 +166,23 @@ func buildTSR(sig []byte, genTime time.Time, status int) []byte {
 }
 
 func buildTSRWith(sig []byte, genTime time.Time, status int, alg asn1.ObjectIdentifier) []byte {
+	return buildTSRFull(sig, asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagGeneralizedTime, Bytes: []byte(genTime.UTC().Format("20060102150405Z"))}, status, alg, 1)
+}
+
+func buildTSRTime(sig []byte, gen string, status int) []byte {
+	return buildTSRFull(sig, asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagGeneralizedTime, Bytes: []byte(gen)}, status, oidSHA256Test, 1)
+}
+
+func buildTSRVersion(sig []byte, genTime time.Time, version int) []byte {
+	return buildTSRFull(sig, asn1.RawValue{Class: asn1.ClassUniversal, Tag: asn1.TagGeneralizedTime, Bytes: []byte(genTime.UTC().Format("20060102150405Z"))}, 0, oidSHA256Test, version)
+}
+
+func buildTSRFull(sig []byte, gen asn1.RawValue, status int, alg asn1.ObjectIdentifier, version int) []byte {
 	digest := sha256.Sum256(sig)
 	info, _ := asn1.Marshal(tsrInfo{
-		Version: 1, Policy: asn1.ObjectIdentifier{1, 2, 3, 4},
+		Version: version, Policy: asn1.ObjectIdentifier{1, 2, 3, 4},
 		Imprint: tsrImprint{Alg: tsrAlg{Algorithm: alg, Parameters: asn1.NullRawValue}, Digest: digest[:]},
-		Serial:  big.NewInt(7), GenTime: genTime.UTC(),
+		Serial:  big.NewInt(7), GenTime: gen,
 	})
 	out, _ := asn1.Marshal(tsrResp{Status: tsrStatus{Status: status}, Token: tsrContent{
 		Type: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 7, 2},

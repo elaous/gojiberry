@@ -191,7 +191,7 @@ func TestTamperMatrix(t *testing.T) {
 			s.objects[f.dir()+"manifest.json"] = []byte(strings.Replace(string(f.manifest), `"42"`, `"43"`, 1))
 		}, "signature"},
 		{"manifest byte flipped", func(s *fakeStore, f *fixture, v string) { flip(s, f.dir()+"manifest.json", len(f.manifest)/2) }, ""},
-		{"manifest garbage", func(s *fakeStore, f *fixture, v string) { s.objects[f.dir()+"manifest.json"] = []byte("<html>") }, "manifest"},
+		{"manifest garbage", func(s *fakeStore, f *fixture, v string) { s.objects[f.dir()+"manifest.json"] = []byte("<html>") }, "discovery"},
 		{"manifest missing", func(s *fakeStore, f *fixture, v string) { delete(s.objects, f.dir()+"manifest.json") }, "discovery"},
 		{"signature flipped", func(s *fakeStore, f *fixture, v string) { flip(s, f.dir()+"manifest.sig", 10) }, "signature"},
 		{"signature truncated", func(s *fakeStore, f *fixture, v string) { s.objects[f.dir()+"manifest.sig"] = f.sig[:30] }, "signature"},
@@ -341,6 +341,68 @@ func TestVersion2ShowsTwoIndependentLayers(t *testing.T) {
 	}
 }
 
+func TestPointerVersionMustMatchManifest(t *testing.T) {
+	f := newFixture(t, testData(1000, 3), 256)
+	s := newStore()
+	video := "https://videos.test/clip.mp4"
+	s.putBundle(f, "https://cdn.test/b/")
+	s.put(video, f.data)
+	p := f.pointers("https://cdn.test/b/")
+	p.Version = "2"
+	s.headers[video] = headerSet(p)
+	r := run(t, s, video, Options{})
+	if r.OK || byID(t, r, "manifest").Code != "pointer-version-mismatch" {
+		t.Fatalf("%+v", r.Checks)
+	}
+}
+
+func TestFolderURLWithQueryAndFragment(t *testing.T) {
+	f := newFixture(t, testData(1000, 3), 256)
+	s := newStore()
+	s.putBundle(f, f.dir())
+	s.put(f.dir()+"clip.mp4", f.data)
+	for _, suffix := range []string{"?x=1", "#frag"} {
+		r := run(t, s, f.dir()+suffix, Options{})
+		if !r.OK || r.VideoURL != f.dir()+"clip.mp4" {
+			t.Fatalf("%q: ok=%v video=%q %+v", suffix, r.OK, r.VideoURL, r.Checks)
+		}
+	}
+}
+
+func TestExpectedFingerprintMustBeLowercaseHexOfFullLength(t *testing.T) {
+	s, f, video := setupSibling(t)
+	fp := Fingerprint(f.pub)
+	for name, bad := range map[string]string{"uppercase": strings.ToUpper(fp), "short": fp[:32], "long": fp + "00", "spaces": " " + fp} {
+		if name == "uppercase" {
+			if r := run(t, s, video, Options{ExpectedFingerprint: bad}); !r.OK {
+				t.Fatal("hex case must not matter")
+			}
+			continue
+		}
+		if r := run(t, s, video, Options{ExpectedFingerprint: bad}); r.OK {
+			t.Errorf("%s fingerprint accepted", name)
+		}
+	}
+}
+
+func TestTimestampPassIsMarkedUnauthenticated(t *testing.T) {
+	s, _, video := setupSibling(t)
+	c := byID(t, run(t, s, video, Options{}), "timestamp")
+	if c.Code != "imprint-ok-time-unauthenticated" || value(c, "tsa_chain_validated") != "false" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestChunkBufferNeverExceedsFileSize(t *testing.T) {
+	f := newFixture(t, testData(100, 1), 64<<20)
+	s := newStore()
+	s.putBundle(f, f.dir())
+	s.put(f.dir()+"clip.mp4", f.data)
+	if r := run(t, s, f.dir()+"clip.mp4", Options{}); !r.OK || s.maxRange != 100 {
+		t.Fatalf("ok=%v largest buffer %d", r.OK, s.maxRange)
+	}
+}
+
 func TestVersion1HasNoCaptureCheck(t *testing.T) {
 	s, _, video := setupSibling(t)
 	r := run(t, s, video, Options{})
@@ -410,7 +472,7 @@ func TestOneGigabyteFileVerifiesInBoundedMemory(t *testing.T) {
 	runtime.ReadMemStats(&before)
 	var peak uint64
 	r := Verify(context.Background(), z, z.video, Options{Checker: StdlibChecker{}, Progress: func(done, total int64) {
-		if done%(64<<20) == 0 {
+		if done%(32<<20) == 0 {
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)
 			peak = max(peak, m.HeapInuse)
@@ -420,7 +482,21 @@ func TestOneGigabyteFileVerifiesInBoundedMemory(t *testing.T) {
 	if !r.OK || z.reads != size/chunk {
 		t.Fatalf("ok=%v reads=%d checks=%+v", r.OK, z.reads, r.Checks)
 	}
-	if peak > before.HeapInuse+64<<20 {
+	if peak > before.HeapInuse+24<<20 {
 		t.Fatalf("heap grew from %d to %d bytes while hashing 1 GiB", before.HeapInuse, peak)
+	}
+}
+
+func TestGarbageManifestBehindHeadersFailsTheManifestCheck(t *testing.T) {
+	f := newFixture(t, testData(1000, 3), 256)
+	s := newStore()
+	video := "https://videos.test/clip.mp4"
+	s.putBundle(f, "https://cdn.test/b/")
+	s.put("https://cdn.test/b/manifest.json", []byte("<html>"))
+	s.put(video, f.data)
+	s.headers[video] = headerSet(f.pointers("https://cdn.test/b/"))
+	r := run(t, s, video, Options{})
+	if r.OK || byID(t, r, "manifest").Status != StatusFail || byID(t, r, "signature").Status != StatusSkipped {
+		t.Fatalf("%+v", r.Checks)
 	}
 }

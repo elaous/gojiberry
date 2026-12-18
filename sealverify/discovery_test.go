@@ -179,3 +179,44 @@ func TestDiscoverRejectsBadVideoURL(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscoverSiblingMustParseElseFallsThroughToSidecar(t *testing.T) {
+	f := newFixture(t, testData(300, 1), 100)
+	s := newStore()
+	s.put("https://alias.test/manifest.json", []byte("<html>soft 404</html>"))
+	s.put(aliasURL, f.data)
+	s.put(aliasURL+".evidence.json", sidecarJSON(f.pointers(f.dir())))
+	d, err := Discover(context.Background(), s, aliasURL, Pointers{})
+	if err != nil || d.Method != MethodSidecar {
+		t.Fatalf("%v %+v", err, d)
+	}
+	if d.Attempts[1].Method != MethodSibling || d.Attempts[1].Outcome != "invalid" {
+		t.Fatalf("attempts %+v", d.Attempts)
+	}
+}
+
+func TestDiscoverKeepsEncodedPaths(t *testing.T) {
+	f := newFixture(t, testData(300, 1), 100)
+	s := newStore()
+	video := "https://alias.test/a%2Fb/clip%20one.mp4?sig=1"
+	s.put("https://alias.test/a%2Fb/clip%20one.mp4.evidence.json", sidecarJSON(f.pointers(f.dir())))
+	s.put(video, f.data)
+	d, err := Discover(context.Background(), s, video, Pointers{})
+	if err != nil || d.Method != MethodSidecar {
+		t.Fatalf("%v %+v", err, d)
+	}
+	if got := s.requests[1].url; got != "https://alias.test/a%2Fb/manifest.json" {
+		t.Fatalf("sibling probe went to %s", got)
+	}
+}
+
+func TestDiscoverRejectsHTTPPointersForHTTPSVideo(t *testing.T) {
+	f := newFixture(t, testData(300, 1), 100)
+	s := newStore()
+	video := "https://videos.test/clip.mp4"
+	s.put(video, f.data)
+	s.headers[video] = headerSet(f.pointers("http://cdn.test/b/"))
+	if d, err := Discover(context.Background(), s, video, Pointers{}); err == nil {
+		t.Fatalf("downgrade accepted: %+v", d)
+	}
+}

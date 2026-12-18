@@ -102,7 +102,9 @@ func TestParseManifestRejects(t *testing.T) {
 		"short hex":            mutate(func(m *Manifest) { m.MerkleRoot = "ab" }),
 		"local time":           mutate(func(m *Manifest) { m.CreatedAt = "2026-12-05T10:00:00+01:00" }),
 		"too many chunks":      mutate(func(m *Manifest) { m.Size = MaxChunks + 1; m.ChunkSize = 1; m.ChunkCount = MaxChunks + 1 }),
-		"not canonical":        []byte(strings.Replace(good, "  ", "    ", 1)),
+		"duplicate key":        []byte(strings.Replace(good, `"version"`, `"size": 1, "size"`, 1)),
+		"case-folded key":      []byte(strings.Replace(good, `"file_name"`, `"File_Name"`, 1)),
+		"missing capture type": mutate(func(m *Manifest) { m.Version = Version2; m.Capture = json.RawMessage(`[1]`) }),
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -110,6 +112,14 @@ func TestParseManifestRejects(t *testing.T) {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestParseManifestAcceptsAnyWhitespaceBecauseTheSignedBytesAreExact(t *testing.T) {
+	f := newFixture(t, testData(300, 1), 100)
+	compact, _ := json.Marshal(f.m)
+	if _, err := ParseManifest(compact); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -169,19 +179,26 @@ func TestParseTimestamp(t *testing.T) {
 	if !bytes.Equal(ts.Imprint, want[:]) || ts.HashAlgorithm != "sha256" {
 		t.Fatalf("imprint %x alg %s", ts.Imprint, ts.HashAlgorithm)
 	}
-	if ts, err := ParseTimestamp(buildTSR(sig, gen, 1)); err != nil || ts.Status != 1 {
-		t.Fatalf("granted with mods: %v", err)
+	frac := buildTSRTime(sig, "20261205100001.25Z", 0)
+	if ts, err := ParseTimestamp(frac); err != nil || ts.GenTime.Nanosecond() != 250_000_000 {
+		t.Fatalf("fractional genTime: %v", err)
 	}
 	good := buildTSR(sig, gen, 0)
 	for name, raw := range map[string][]byte{
-		"empty":         {},
-		"truncated":     good[:len(good)/2],
-		"trailing":      append(append([]byte{}, good...), 0),
-		"rejected":      buildTSR(sig, gen, 2),
-		"waiting":       buildTSR(sig, gen, 3),
-		"sha1 imprint":  buildTSRWith(sig, gen, 0, oidSHA1Test),
-		"garbage":       []byte("not der"),
-		"wrong content": mustMarshal(t, struct{ A int }{1}),
+		"empty":                  {},
+		"truncated":              good[:len(good)/2],
+		"trailing":               append(append([]byte{}, good...), 0),
+		"rejected":               buildTSR(sig, gen, 2),
+		"waiting":                buildTSR(sig, gen, 3),
+		"granted with mods":      buildTSR(sig, gen, 1),
+		"trailing zero fraction": buildTSRTime(sig, "20261205100001.50Z", 0),
+		"no Z":                   buildTSRTime(sig, "20261205100001", 0),
+		"offset":                 buildTSRTime(sig, "20261205100001+0100", 0),
+		"letters":                buildTSRTime(sig, "2026120510000aZ", 0),
+		"tst version 2":          buildTSRVersion(sig, gen, 2),
+		"sha1 imprint":           buildTSRWith(sig, gen, 0, oidSHA1Test),
+		"garbage":                []byte("not der"),
+		"wrong content":          mustMarshal(t, struct{ A int }{1}),
 	} {
 		if _, err := ParseTimestamp(raw); err == nil {
 			t.Errorf("%s accepted", name)
