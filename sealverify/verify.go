@@ -72,7 +72,7 @@ type runner struct {
 
 var sealedChecks = []string{"discovery", "manifest", "signature", "signer", "chunks", "timestamp", "video"}
 
-// Verify never returns early without a failing check; it fails closed.
+// Verify fails closed.
 func Verify(ctx context.Context, f Fetcher, videoURL string, opt Options) *Report {
 	if opt.Checker == nil {
 		opt.Checker = StdlibChecker{}
@@ -359,7 +359,7 @@ func (r *runner) checkVideo(m *Manifest, leaves []byte) {
 	r.add("video", StatusPass, "ok", vals...)
 }
 
-// checkCapture never reports a pass: device and attestation checks are not done in the browser.
+// checkCapture never passes: not verified in the browser.
 func (r *runner) checkCapture(m *Manifest) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(m.Capture, &fields); err != nil {

@@ -394,7 +394,7 @@ func TestTimestampPassIsMarkedUnauthenticated(t *testing.T) {
 }
 
 func TestChunkBufferNeverExceedsFileSize(t *testing.T) {
-	f := newFixture(t, testData(100, 1), 64<<20)
+	f := newFixture(t, testData(100, 1), MaxChunkSize)
 	s := newStore()
 	s.putBundle(f, f.dir())
 	s.put(f.dir()+"clip.mp4", f.data)
@@ -498,5 +498,17 @@ func TestGarbageManifestBehindHeadersFailsTheManifestCheck(t *testing.T) {
 	r := run(t, s, video, Options{})
 	if r.OK || byID(t, r, "manifest").Status != StatusFail || byID(t, r, "signature").Status != StatusSkipped {
 		t.Fatalf("%+v", r.Checks)
+	}
+}
+
+func TestEqualHexRejectsEmptyAndWrongLength(t *testing.T) {
+	full := strings.Repeat("ab", 32)
+	for name, c := range map[string][2]string{"both empty": {"", ""}, "short": {"ab", "ab"}, "one empty": {full, ""}, "not hex": {strings.Repeat("zz", 32), strings.Repeat("zz", 32)}} {
+		if equalHex(c[0], c[1]) {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if !equalHex(full, full) {
+		t.Fatal("equal values rejected")
 	}
 }

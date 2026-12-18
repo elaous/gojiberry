@@ -22,7 +22,7 @@ func MerkleRoot(leaves [][32]byte) ([32]byte, error) {
 	return reduce(append([][32]byte(nil), leaves...)), nil
 }
 
-// merkleRootOfBytes reads leaves from a flat buffer, copying only the first level.
+// merkleRootOfBytes copies only the first level.
 func merkleRootOfBytes(flat []byte) ([32]byte, error) {
 	n := len(flat) / 32
 	if n == 0 || len(flat)%32 != 0 {

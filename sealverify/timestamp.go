@@ -8,9 +8,9 @@ import (
 )
 
 var (
-	oidSHA256     = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
-	oidSignedData = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 7, 2}
-	oidTSTInfo    = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 1, 4}
+	sha256OID     = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 1}
+	signedDataOID = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 7, 2}
+	tstInfoOID    = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 1, 4}
 )
 
 type Timestamp struct {
@@ -20,17 +20,17 @@ type Timestamp struct {
 	GenTime       time.Time
 }
 
-// ParseTimestamp reads status, imprint and genTime; it does not check the CMS signature.
+// ParseTimestamp ignores the CMS signature.
 func ParseTimestamp(der []byte) (*Timestamp, error) {
 	top, err := single(der)
 	if err != nil {
 		return nil, err
 	}
-	resp, err := children(top, 2)
+	resp, err := sequence(top, 1)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp response: %w", err)
 	}
-	statusInfo, err := children(resp[0], 1)
+	statusInfo, err := sequence(resp[0], 1)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp status: %w", err)
 	}
@@ -44,45 +44,45 @@ func ParseTimestamp(der []byte) (*Timestamp, error) {
 	if len(resp) != 2 {
 		return nil, errors.New("timestamp: no token")
 	}
-	signed, err := unwrapContent(resp[1], oidSignedData)
+	signed, err := unwrapContent(resp[1], signedDataOID)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp token: %w", err)
 	}
-	signedFields, err := children(signed, 3)
+	signedFields, err := sequence(signed, 3)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp SignedData: %w", err)
 	}
-	eContent, err := unwrapContent(signedFields[2], oidTSTInfo)
+	eContent, err := unwrapContent(signedFields[2], tstInfoOID)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp content: %w", err)
 	}
-	if eContent.Class != asn1.ClassUniversal || eContent.Tag != asn1.TagOctetString {
+	if eContent.Class != asn1.ClassUniversal || eContent.Tag != asn1.TagOctetString || eContent.IsCompound {
 		return nil, errors.New("timestamp: TSTInfo is not an octet string")
 	}
 	infoTop, err := single(eContent.Bytes)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp TSTInfo: %w", err)
 	}
-	info, err := children(infoTop, 5)
+	info, err := sequence(infoTop, 5)
 	if err != nil {
 		return nil, fmt.Errorf("timestamp TSTInfo: %w", err)
 	}
 	if version, err := integer(info[0]); err != nil || version != 1 {
 		return nil, errors.New("timestamp: TSTInfo version is not 1")
 	}
-	imprint, err := children(info[2], 2)
+	imprint, err := sequence(info[2], 2)
 	if err != nil || len(imprint) != 2 {
 		return nil, errors.New("timestamp: bad message imprint")
 	}
-	alg, err := children(imprint[0], 1)
+	alg, err := sequence(imprint[0], 1)
 	if err != nil {
 		return nil, errors.New("timestamp: bad imprint algorithm")
 	}
 	var oid asn1.ObjectIdentifier
-	if rest, err := asn1.Unmarshal(alg[0].FullBytes, &oid); err != nil || len(rest) != 0 || !oid.Equal(oidSHA256) {
-		return nil, errors.New("timestamp: imprint is not SHA-256")
+	if rest, err := asn1.Unmarshal(alg[0].FullBytes, &oid); err != nil || len(rest) != 0 || !oid.Equal(sha256OID) {
+		return nil, errors.New("timestamp: imprint algorithm is not SHA-256")
 	}
-	if imprint[1].Tag != asn1.TagOctetString || len(imprint[1].Bytes) != 32 {
+	if imprint[1].Class != asn1.ClassUniversal || imprint[1].Tag != asn1.TagOctetString || len(imprint[1].Bytes) != 32 {
 		return nil, errors.New("timestamp: imprint is not 32 bytes")
 	}
 	gen, err := generalizedTime(info[4])
@@ -104,8 +104,16 @@ func single(der []byte) (asn1.RawValue, error) {
 	return rv, nil
 }
 
-// children lists the elements of a constructed value; at least min must exist.
-func children(rv asn1.RawValue, min int) ([]asn1.RawValue, error) {
+// sequence returns the elements of a universal SEQUENCE.
+func sequence(rv asn1.RawValue, atLeast int) ([]asn1.RawValue, error) {
+	if rv.Class != asn1.ClassUniversal || rv.Tag != asn1.TagSequence {
+		return nil, errors.New("expected a SEQUENCE")
+	}
+	return children(rv, atLeast)
+}
+
+// children returns the elements of a constructed value.
+func children(rv asn1.RawValue, atLeast int) ([]asn1.RawValue, error) {
 	if !rv.IsCompound {
 		return nil, errors.New("expected a constructed value")
 	}
@@ -118,8 +126,8 @@ func children(rv asn1.RawValue, min int) ([]asn1.RawValue, error) {
 		}
 		out = append(out, item)
 	}
-	if len(out) < min {
-		return nil, fmt.Errorf("expected at least %d elements, found %d", min, len(out))
+	if len(out) < atLeast {
+		return nil, fmt.Errorf("expected at least %d elements, found %d", atLeast, len(out))
 	}
 	return out, nil
 }
@@ -132,9 +140,9 @@ func integer(rv asn1.RawValue) (int, error) {
 	return n, nil
 }
 
-// unwrapContent opens ContentInfo-like { OID, [0] { value } } and returns the value.
+// unwrapContent returns the value inside { OID, [0] value }.
 func unwrapContent(rv asn1.RawValue, want asn1.ObjectIdentifier) (asn1.RawValue, error) {
-	parts, err := children(rv, 2)
+	parts, err := sequence(rv, 2)
 	if err != nil || len(parts) != 2 {
 		return asn1.RawValue{}, errors.New("expected { OID, [0] content }")
 	}
@@ -152,10 +160,10 @@ func unwrapContent(rv asn1.RawValue, want asn1.ObjectIdentifier) (asn1.RawValue,
 	return inner[0], nil
 }
 
-// generalizedTime accepts YYYYMMDDHHMMSS[.f+]Z with no trailing zero in the fraction.
+// generalizedTime requires DER form: no trailing fraction zero.
 func generalizedTime(rv asn1.RawValue) (time.Time, error) {
 	if rv.Class != asn1.ClassUniversal || rv.Tag != asn1.TagGeneralizedTime {
-		return time.Time{}, errors.New("timestamp: genTime is not GeneralizedTime")
+		return time.Time{}, errors.New("timestamp: genTime has the wrong type")
 	}
 	s := string(rv.Bytes)
 	bad := errors.New("timestamp: malformed genTime")

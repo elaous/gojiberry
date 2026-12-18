@@ -1,9 +1,8 @@
-// Package sealverify checks a sealed video bundle against its signed manifest.
+// Package sealverify checks sealed video bundles in the browser.
 package sealverify
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,24 +16,24 @@ const (
 	Version1 = "evidencelock/1"
 	Version2 = "evidencelock/2"
 
-	MaxChunkSize = 64 << 20
+	MaxChunkSize = 32 << 20
 	MaxChunks    = 1 << 20
-	maxFileSize  = 1 << 50
+	maxFileSize  = 1 << 46
 )
 
 type Manifest struct {
 	Version           string            `json:"version"`
 	FileName          string            `json:"file_name"`
+	CreatedAt         string            `json:"created_at"`
+	ToolVersion       string            `json:"tool_version"`
+	Meta              map[string]string `json:"meta"`
+	SignerFingerprint string            `json:"signer_fingerprint"`
 	Size              int64             `json:"size"`
 	SHA256            string            `json:"sha256"`
 	ChunkSize         int64             `json:"chunk_size"`
 	ChunkCount        int64             `json:"chunk_count"`
-	MerkleRoot        string            `json:"merkle_root"`
 	ChunksSHA256      string            `json:"chunks_sha256"`
-	SignerFingerprint string            `json:"signer_fingerprint"`
-	CreatedAt         string            `json:"created_at"`
-	ToolVersion       string            `json:"tool_version"`
-	Meta              map[string]string `json:"meta"`
+	MerkleRoot        string            `json:"merkle_root"`
 	Capture           json.RawMessage   `json:"capture,omitempty"`
 }
 
@@ -44,7 +43,7 @@ var manifestKeys = map[string]bool{
 	"tool_version": true, "meta": true, "capture": true,
 }
 
-// ParseManifest rejects duplicate, unknown or differently cased top-level keys.
+// ParseManifest rejects duplicate keys at any depth and unknown top-level keys.
 func ParseManifest(raw []byte) (*Manifest, error) {
 	if err := checkTopLevelKeys(raw); err != nil {
 		return nil, err
@@ -56,7 +55,7 @@ func ParseManifest(raw []byte) (*Manifest, error) {
 		return nil, fmt.Errorf("manifest: %w", err)
 	}
 	if _, err := dec.Token(); err != io.EOF {
-		return nil, errors.New("manifest: trailing data")
+		return nil, errors.New("manifest: data after the object")
 	}
 	if err := m.check(); err != nil {
 		return nil, err
@@ -69,6 +68,11 @@ func checkTopLevelKeys(raw []byte) error {
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return errors.New("manifest: not a JSON object")
 	}
+	return scanObject(dec, true)
+}
+
+// scanObject consumes an object body after its opening brace.
+func scanObject(dec *json.Decoder, top bool) error {
 	seen := map[string]bool{}
 	for dec.More() {
 		tok, err := dec.Token()
@@ -76,14 +80,34 @@ func checkTopLevelKeys(raw []byte) error {
 		if err != nil || !isString {
 			return errors.New("manifest: bad key")
 		}
-		if !manifestKeys[key] || seen[key] {
+		if seen[key] || (top && !manifestKeys[key]) {
 			return fmt.Errorf("manifest: unknown or repeated key %q", key)
 		}
 		seen[key] = true
-		var skip json.RawMessage
-		if err := dec.Decode(&skip); err != nil {
-			return fmt.Errorf("manifest: %w", err)
+		if err := scanValue(dec); err != nil {
+			return err
 		}
+	}
+	_, err := dec.Token()
+	return err
+}
+
+func scanValue(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("manifest: %w", err)
+	}
+	switch tok {
+	case json.Delim('{'):
+		return scanObject(dec, false)
+	case json.Delim('['):
+		for dec.More() {
+			if err := scanValue(dec); err != nil {
+				return err
+			}
+		}
+		_, err := dec.Token()
+		return err
 	}
 	return nil
 }
@@ -92,11 +116,13 @@ func (m *Manifest) check() error {
 	if err := m.checkVersion(); err != nil {
 		return err
 	}
+	if !safeFileName(m.FileName) {
+		return errors.New("manifest: invalid file_name")
+	}
 	rules := []struct {
 		field string
 		ok    bool
 	}{
-		{"file_name", safeFileName(m.FileName)},
 		{"size", m.Size > 0 && m.Size <= maxFileSize},
 		{"chunk_size", m.ChunkSize > 0 && m.ChunkSize <= MaxChunkSize},
 	}
@@ -106,7 +132,7 @@ func (m *Manifest) check() error {
 		}
 	}
 	if want := (m.Size + m.ChunkSize - 1) / m.ChunkSize; m.ChunkCount != want {
-		return fmt.Errorf("manifest: chunk_count is %d, size and chunk_size give %d", m.ChunkCount, want)
+		return fmt.Errorf("manifest: chunk_count %d, but size and chunk_size need %d", m.ChunkCount, want)
 	}
 	if m.ChunkCount > MaxChunks {
 		return fmt.Errorf("manifest: more than %d chunks", MaxChunks)
@@ -130,7 +156,7 @@ func (m *Manifest) checkVersion() error {
 	switch m.Version {
 	case Version1, Version2:
 	default:
-		return fmt.Errorf("manifest: unknown version %q", m.Version)
+		return fmt.Errorf("manifest: version %q is not supported", m.Version)
 	}
 	if (m.Version == Version2) != hasCapture {
 		return fmt.Errorf("manifest: version %s and the capture section disagree", m.Version)
@@ -139,13 +165,28 @@ func (m *Manifest) checkVersion() error {
 }
 
 func isLowerHex32(s string) bool {
-	b, err := hex.DecodeString(s)
-	return err == nil && len(b) == 32 && hex.EncodeToString(b) == s
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func safeFileName(name string) bool {
 	if name == "" || name == "." || name == ".." {
 		return false
 	}
-	return strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || strings.ContainsRune(`/\:`, r) }) < 0
+	for _, r := range name {
+		switch {
+		case r == '/' || r == '\\' || r == ':':
+			return false
+		case unicode.IsControl(r):
+			return false
+		}
+	}
+	return true
 }

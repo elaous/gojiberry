@@ -104,6 +104,7 @@ func TestParseManifestRejects(t *testing.T) {
 		"too many chunks":      mutate(func(m *Manifest) { m.Size = MaxChunks + 1; m.ChunkSize = 1; m.ChunkCount = MaxChunks + 1 }),
 		"duplicate key":        []byte(strings.Replace(good, `"version"`, `"size": 1, "size"`, 1)),
 		"case-folded key":      []byte(strings.Replace(good, `"file_name"`, `"File_Name"`, 1)),
+		"duplicate meta key":   []byte(strings.Replace(good, `"case_id": "42"`, `"case_id": "42", "case_id": "43"`, 1)),
 		"missing capture type": mutate(func(m *Manifest) { m.Version = Version2; m.Capture = json.RawMessage(`[1]`) }),
 	}
 	for name, raw := range cases {
@@ -115,7 +116,7 @@ func TestParseManifestRejects(t *testing.T) {
 	}
 }
 
-func TestParseManifestAcceptsAnyWhitespaceBecauseTheSignedBytesAreExact(t *testing.T) {
+func TestParseManifestIgnoresWhitespace(t *testing.T) {
 	f := newFixture(t, testData(300, 1), 100)
 	compact, _ := json.Marshal(f.m)
 	if _, err := ParseManifest(compact); err != nil {
@@ -227,5 +228,56 @@ func TestStdlibCheckerVerifies(t *testing.T) {
 	}
 	if ok, _, _ := (StdlibChecker{}).VerifyEd25519(context.Background(), f.pub[:5], nil, f.sig); ok {
 		t.Fatal("short key verified")
+	}
+}
+
+func TestMerkleRootOfBytesMatchesMerkleRoot(t *testing.T) {
+	for n := 1; n <= 17; n++ {
+		var leaves [][32]byte
+		var flat []byte
+		for i := 0; i < n; i++ {
+			l := MerkleLeaf([]byte{byte(i), byte(n)})
+			leaves = append(leaves, l)
+			flat = append(flat, l[:]...)
+		}
+		want, _ := MerkleRoot(leaves)
+		got, err := merkleRootOfBytes(flat)
+		if err != nil || got != want || got != referenceRoot(leaves) {
+			t.Fatalf("n=%d: %x vs %x (%v)", n, got, want, err)
+		}
+	}
+	if _, err := merkleRootOfBytes(make([]byte, 33)); err == nil {
+		t.Fatal("ragged leaf bytes accepted")
+	}
+	if _, err := merkleRootOfBytes(nil); err == nil {
+		t.Fatal("empty accepted")
+	}
+}
+
+func TestParseTimestampStructureChecks(t *testing.T) {
+	sig := []byte("signature")
+	gen := time.Date(2026, 12, 5, 10, 0, 1, 0, time.UTC)
+	good := buildTSR(sig, gen, 0)
+	statusOnly := mustMarshal(t, struct{ Status tsrStatus }{tsrStatus{Status: 2}})
+	if _, err := ParseTimestamp(statusOnly); err == nil || !strings.Contains(err.Error(), "not granted") {
+		t.Fatalf("rejection without token reported as %v", err)
+	}
+	if _, err := ParseTimestamp(mustMarshal(t, struct{ Status tsrStatus }{tsrStatus{Status: 0}})); err == nil || !strings.Contains(err.Error(), "no token") {
+		t.Fatalf("granted without token: %v", err)
+	}
+	asSet := append([]byte(nil), good...)
+	asSet[0] = 0x31
+	if _, err := ParseTimestamp(asSet); err == nil {
+		t.Fatal("outer SET accepted as SEQUENCE")
+	}
+	digest := sha256.Sum256(sig)
+	at := bytes.Index(good, digest[:])
+	if good[at-2] != 0x04 {
+		t.Fatalf("imprint header is %x", good[at-2:at])
+	}
+	retagged := append([]byte(nil), good...)
+	retagged[at-2] = 0x84
+	if _, err := ParseTimestamp(retagged); err == nil {
+		t.Fatal("context-specific imprint accepted")
 	}
 }
