@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src http: https:; media-src http: https:; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Seal verifier</title>
+  <link rel="stylesheet" href="verifier.css">
+  <script src="wasm_exec.js"></script>
+  <script src="fetch.js"></script>
+</head>
+<body>
+  <main id="app"><h1>Seal verifier</h1><noscript><p>This page needs JavaScript and WebAssembly to verify in your browser.</p></noscript></main>
+  <pre id="state" hidden>(pending)</pre>
+  <script src="loader.js"></script>
+</body>
+</html>

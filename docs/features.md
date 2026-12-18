@@ -272,6 +272,10 @@ When several people work in one document, text somebody else just typed shows in
 
 **Help > About Gojiberry** (and the About tab) shows what the program is, that it is free software under the GNU Affero General Public License version 3, the credit to keep ("Made with the Gojiberry project, github.com/elaous/gojiberry"), and links to the source code, the licence, the notice and the commercial licence. If you run a changed version for other people over a network, the AGPL asks you to offer them its source; a commercial licence is available for use the AGPL does not fit. See [licence.md](licence.md).
 
+## Seal verifier
+
+The Seal verifier page (`verifier/`) checks a sealed video bundle from a video URL: it finds the bundle by the metadata headers, a sibling manifest, the sidecar or addresses given by hand, then checks the manifest, signature, signer, chunk tree, timestamp imprint and the video itself, showing each check with its raw values and the method used. It reads the video in ranges, so a 1 GiB file is not loaded into memory. It says what it does not prove (a re-signed bundle, the timestamp authority's chain). See [seal-verifier.md](seal-verifier.md).
+
 ## Packs
 
 An **.opendoc pack** is one file with many documents, their folders, tags, trash flags and history: a backup, or something to hand to somebody. **As .opendoc** on a folder downloads it; **Import .opendoc** brings one in. Confidential documents are sealed into the pack with the keys of the unlocked store (a locked store leaves them out and says how many). The list of documents in a pack is not secret, but for a sealed document it shows only a placeholder name, the day it changed, and a size rounded up to 1 KiB, 2 KiB, 4 KiB and so on, so the size says little. A picture of 64 KiB or more in an ordinary document is kept once in the pack and the documents refer to it, so the same picture used twice, or in the history, does not make the file bigger; such a pack is "version 2" and an older reader refuses it instead of showing documents without their pictures. A pack without such pictures stays version 1. Encrypting the list too is planned ([phase-2.md](phase-2.md), P2-14).

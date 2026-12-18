@@ -406,6 +406,10 @@ Then press the letter of a column, or the number of a row: it is highlighted and
 
 **Try it.** Open Help > About Gojiberry. *You should see:* the licence and credit text, and four links (source, licence, notice, commercial licence) that open the repository in a new tab. **Automated.** `TestAboutTabShowsTheCreditAndTheSourceLink` (opendocs).
 
+## Seal verifier
+
+**Try it.** Seal a clip with the seal CLI, serve the bundle with CORS headers, open the page with `?v=<video url>`. *You should see:* every check passing, the discovery method named, the raw values, the timestamp note with the `openssl` commands. Change one byte of any bundle file: the matching check fails. **Automated.** `TestDiscoveryMethods`, `TestWrongPointerFails`, `TestTamperMatrix`, `TestExpectedFingerprint`, `TestStdlibSignatureFallback`, `TestLargeFileBoundedMemory`, `TestAccessibility` (verifier; fixtures from `.claude/skills/seal-fixtures`), and the `sealverify` unit tests.
+
 ## Packs
 
 **Try it.** Put a large picture (100 KB or more) in two documents, download the folder "As .opendoc", and run `opendoc verify` on the file: it says `2 documents checked, 1 attachments`; the file is much smaller than with the picture twice. Import it into an empty store: both documents have their picture. With a confidential document and an unlocked store, `opendoc list` shows the placeholder name and a time on a midnight (UTC).
