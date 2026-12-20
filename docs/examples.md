@@ -1,8 +1,9 @@
 # Examples
 
-Runnable demos under `examples/`. Each example in a section below has its own `Makefile` (`make run`,
-`make test`, and where relevant `make wasm`/`make clean`) that runs the commands its section shows; read the
-`Makefile` to see what a target expands to, or run the commands by hand. `examples/canvas-app` and
+Runnable demos under `examples/`. This page covers the main demos; the rest are listed at the end. Most of the
+larger ones have a `Makefile` (`make run`; some also `test`, `wasm`, `serve`, `clean` or `bench`) that runs the
+commands their section shows; read the `Makefile` to see what a target expands to, or run the commands by hand.
+The canvas and style-editor demos' `Makefile`s are empty: use the commands in their section. `examples/canvas-app` and
 `examples/collab-editor-app` are separate Go modules that `replace` `github.com/elaous/gojiberry` with this
 checkout, so they depend on it the way a consumer would.
 The packages they use are described in [packages.md](packages.md) and [component-library.md](component-library.md).
@@ -12,9 +13,20 @@ The packages they use are described in [packages.md](packages.md) and [component
 `examples/canvas-table-demo`, `examples/canvas-flow-demo`, `examples/canvas-image-demo`,
 `examples/canvas-scroll-demo`, `examples/canvas-document-demo` and `examples/canvas-xango-demo` each show
 components of the [`canvas`](packages.md#canvas) package and carry a chromedp e2e test run by `go test` (skipped
-when no Chromium is found). Run one with `make -C examples/<name> run`. `examples/wasm-style-editor-demo` shows the
-`fonts`-backed `FontSelector` and `StyleEditor`, and `examples/generic-list-demo` a generic `.xg` component with a
-function prop. The full editor, with every feature on, is [OpenDocs](https://github.com/elaous/opendocs).
+when no Chromium is found). `examples/wasm-style-editor-demo` shows the `fonts`-backed `FontSelector` and
+`StyleEditor` and has the same kind of test. `go test ./examples/<name>/` builds the demo's `main.wasm` and runs
+its test; to open one in a browser:
+
+```
+GOOS=js GOARCH=wasm go build -o examples/<name>/main.wasm ./examples/<name>/
+cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" examples/<name>/
+cd examples/<name> && python3 -m http.server 8080
+# open http://localhost:8080/
+```
+
+`examples/generic-list-demo` renders a generic `.xg` component with a function prop to HTML
+(`go run ./examples/generic-list-demo`). The full editor, with every feature on, is
+[OpenDocs](https://github.com/elaous/opendocs).
 
 ## `examples/wasm-components-demo`
 
@@ -283,7 +295,7 @@ GOJIBERRY_SYNC_ADDR=:8080 GOJIBERRY_SYNC_REGION=br-datacenter-1 go run ./cmd/syn
 
 ## `examples/domrt-bench`
 
-Task #128's own rendering benchmarks for
+Rendering benchmarks for
 `domrt`'s `patch`/`patchChildren`: a wasm harness exposes
 `window.runBench(scenario, n)`, running n update cycles of one of
 four scenarios against a real mounted `domrt.Root` (a 100-item keyed
@@ -310,3 +322,16 @@ cd examples/domrt-bench
 make bench   # builds the wasm harness, then runs all four benchmarks
 # or directly: go test -bench=. -benchtime=1x .
 ```
+
+## Other demos
+
+- `examples/canvas-view-demo`: a canvas view made with `canvas/xango`'s `NewView`, with a text copy beside it for
+  screen readers; `go test` runs its browser test.
+- `examples/terminal-demo`: a text-mode document manager and editor over `saver.Session`; see its
+  [README](../examples/terminal-demo/README.md) (`go run ./examples/terminal-demo`).
+- `examples/passkey-demo`: create an account with a passkey, sign in with it, add and remove passkeys; see its
+  [README](../examples/passkey-demo/README.md) (`go run ./examples/passkey-demo/cmd/server`).
+- `examples/people-keys-demo`: a host page for passkey, recovery and owner keys, sharing keys and the key directory
+  (`auth/passkey/client`, `docstore/directoryclient`), served by `cmd/server`; `go test` runs its browser test.
+- `examples/piper-runtime`: a JavaScript reference runtime that speaks the reader voices with Piper; see its
+  [README](../examples/piper-runtime/README.md).

@@ -95,15 +95,18 @@ live gallery is [`examples/wasm-components-demo`](docs/examples.md#exampleswasm-
 
 ## Documentation
 
-- [docs/README.md](docs/README.md): index of the pages under `docs/`
 - [Packages](docs/packages.md), [component library](docs/component-library.md) and [examples](docs/examples.md)
-- [Features of the editor](docs/features.md), with a picture of each
+- [Features of the editor](docs/features.md), with a picture of each, and [how to try each](docs/feature-testing.md)
+- [Canvas status](docs/canvas-todo.md) and [using xango with the canvas](docs/xango-canvas.md)
 - [Saving, importing and fonts](docs/saving.md)
 - [Configuration](docs/configuration.md) of the servers, and [who may call them](docs/server-access.md)
 - [Deploying a wasm app](docs/deploy.md)
-- [Development](docs/development.md) and the [testing workflow](docs/testing-workflow.md)
+- [Development](docs/development.md), the [testing workflow](docs/testing-workflow.md) and the
+  [browser-test helpers](docs/e2e-helpers.md)
 - [Roadmap](docs/roadmap.md) and its [status](docs/status.md)
+- [Limits register](docs/limits-register.md)
 - [Licence and credits](docs/licence.md)
+- [docs/README.md](docs/README.md): notes on the generated API dumps and a list of some design pages
 
 ## Development
 

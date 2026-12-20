@@ -61,6 +61,10 @@ for `<svg>` for. Reach for `domrt/svg.CreateElement` directly (paired
 with one of this package's existing `Icon *xango.Node` slots on `Chip`/
 `Dropdown`/`ContextMenu`) if you need a real vector icon client-side.
 
+`.xg` components can be generic and take function props with markup:
+`<components.List[Person] items={people} item={func(p Person) xango.Node { return <b>{p.Name}</b> }} />`
+(see `examples/generic-list-demo`).
+
 ## Collab, Floating and Box
 
 Three more round out the set. `Collab` wraps shared content and gates

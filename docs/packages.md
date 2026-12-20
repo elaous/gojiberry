@@ -68,7 +68,7 @@ state worth keeping. Every deployment detail
 `GOJIBERRY_SYNC_STRATEGY` (`"lww"`, the default, or `"char-crdt"` —
 see `syncserver.ConfigFromEnv`), so the same binary (`cmd/syncserver`)
 can be pointed at any operator's own infrastructure, running either
-merge strategy, without a rebuild. `Config.Strategy` must match
+merge strategy, without a rebuild. `Config.Strategy` MUST match
 whatever strategy every client uses: a `MergeCharCRDT` client relayed
 through a `MergeLWW` server doesn't just lose the fine-grained merge,
 it silently empties the block's `Content` outright
@@ -174,8 +174,8 @@ Saving canvas documents. `docfile.Document`
 mirrors the editor's content (text runs, paragraph formats, columns, breaks,
 named styles, fonts) and writes as JSON, protobuf text or protobuf binary
 (`docfile.Schema()` prints the `.proto`). `saver.Saver` pairs a format with
-named targets, each a `docstore.Adapter`: Postgres, **SQLite** (new,
-pure Go), S3/MinIO, local files, memory, `docstore.NewHTTPAdapter` (a
+named targets, each a `docstore.Adapter`: Postgres, **SQLite** (pure
+Go), S3/MinIO, local files, memory, `docstore.NewHTTPAdapter` (a
 docstore server in front of any of those, for a WASM client) or
 `docstore.NewBrowserAdapter` (localStorage). `components.Saver` is the form
 and `saver.Session` its state. `transfer.Registry` is the seam for
@@ -201,8 +201,7 @@ base64url-encoded ID as the filename), `postgres.Adapter` (one
 the document ID), `s3.Adapter` (one object per document, built
 against a narrow `s3API` interface so its key-prefixing and
 pagination logic has native tests against an in-memory fake with no
-live bucket required), and `blob.Adapter` (task #174's own concrete
-deliverable: one blob per document, built directly on
+live bucket required), and `blob.Adapter` (one blob per document, built directly on
 [go-cloud](https://gocloud.dev)'s `*blob.Bucket` -- a *portable
 client library*, not an infra-provisioning tool, opened by URL
 scheme (`"file:///..."`, `"s3://..."`, `"gs://..."`, `"mem://"` for
@@ -318,9 +317,7 @@ automatically alongside `/docs/*`; leave `AUTH_PROVIDERS` unset (the
 default) and docstore behaves exactly as it did before this package
 existed. Identity only — resolving a bearer token to a `User` is as
 far as this package goes; document ownership/sharing/permissions on
-top of that identity is a separate layer, `docstore`'s own `acl.go`
-(OnDesign's task #140 — see that repo's `docs/CHANGELOG.md` for the
-full writeup).
+top of that identity is a separate layer, `docstore`'s own `acl.go`.
 
 ## `translate/server`
 
@@ -472,15 +469,11 @@ formatting of the selection, shared across components through the
 `Stage`'s `FormatClipboard`. A `TableView` can float like an image
 (page `Anchor`, `Wrap`, drag its icon to move it).
 
-`.xg` components can be generic and take function props with markup:
-`<components.List[Person] items={people} item={func(p Person) xango.Node { return <b>{p.Name}</b> }} />`
-(see `examples/generic-list-demo`).
-
 `canvas/xango` (import path `github.com/elaous/gojiberry/canvas/xango`) draws an xango tree on a canvas (`<canvas.Canvas>`,
 `<canvas.TextFlow pages={func(page xango.Node, n int) xango.Node {...}}>`,
 `<canvas.Header>`, `<canvas.Footer>`, `<canvas.PageNumber>`), updating the
 live components in place on each render: see [xango-canvas.md](xango-canvas.md) and
-`examples/canvas-xango-demo`. What is still to do is in [canvas-todo.md](canvas-todo.md).
+`examples/canvas-xango-demo`.
 
 Editing capabilities are *features* registered with the Stage
 (`canvas.Registry`, `canvas.Feature`): multi-cursor (Ctrl/Cmd+click,
@@ -498,6 +491,6 @@ Demos, each with a chromedp e2e test run by `go test` (skipped when
 no Chromium is found): `examples/canvas-table-demo`,
 `examples/canvas-flow-demo`, `examples/canvas-image-demo`,
 `examples/canvas-scroll-demo`, `examples/canvas-document-demo`,
-`examples/canvas-xango-demo` (run one with
-`make -C examples/<name> run`). The full editor, with every feature on, is
+`examples/canvas-xango-demo` (`go test ./examples/<name>/`; to open one in a browser,
+see [examples.md](examples.md#canvas-demos)). The full editor, with every feature on, is
 [OpenDocs](https://github.com/elaous/opendocs).
