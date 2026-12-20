@@ -4,7 +4,7 @@ xango is [github.com/elaous/xango](https://github.com/elaous/xango); `canvas/xan
 
 *Status: parts 1 and 3 are built (generic tags and render props; the
 `canvas/xango` renderer with `Canvas`, `TextFlow`, `Header`, `Footer` and
-`PageNumber`, in `canvas/canvas/xango`, demo in `examples/canvas-xango-demo`).
+`PageNumber`, in `canvas/xango`, demo in `examples/canvas-xango-demo`).
 The rest is still a proposal; remaining work is in [canvas-todo.md](canvas-todo.md).*
 
 ## 0. What works today
