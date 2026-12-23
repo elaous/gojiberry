@@ -2,6 +2,8 @@ module github.com/elaous/gojiberry
 
 go 1.26.11
 
+toolchain go1.26.12
+
 retract v0.1.0 // Tagged before the Xangô extraction.
 
 require (

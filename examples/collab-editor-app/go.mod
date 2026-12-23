@@ -2,6 +2,8 @@ module github.com/elaous/gojiberry/examples/collab-editor-app
 
 go 1.26.11
 
+toolchain go1.26.12
+
 replace github.com/elaous/gojiberry => ../..
 
 require (

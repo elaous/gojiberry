@@ -2,6 +2,8 @@ module github.com/elaous/gojiberry/examples/canvas-app
 
 go 1.26.11
 
+toolchain go1.26.12
+
 require (
 	encore.dev v1.57.5
 	github.com/elaous/gojiberry v0.0.0
