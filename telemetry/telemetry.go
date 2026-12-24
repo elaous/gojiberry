@@ -51,8 +51,8 @@ var allowed = map[Name]struct {
 	Locale:  {"which translations matter", []string{"en", "de", "fr", "es", "other"}},
 	Error:   {"which failures are common, by fixed code only", []string{"load_failed", "save_failed", "send_failed", "unlock_failed"}},
 	Crash:   {"which part of the page crashes and how, by two fixed words (separate opt-in)", crashValues()},
-	Number:  {"how a number that could not be read was written, as a pattern like 0,0 with the language, never the digits", formatFields},
-	Date:    {"how a date that could not be read was written, as a pattern like dd/mm/yyyy with the language, never the date", formatFields},
+	Number:  {"a number that could not be read: a pattern like 0,0 or its layout, with the language and region, never the digits", formatFields},
+	Date:    {"a date that could not be read: a pattern like dd/mm/yyyy, with the language and region, never the date", formatFields},
 }
 
 var (

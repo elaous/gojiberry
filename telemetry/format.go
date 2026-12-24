@@ -17,7 +17,7 @@ var formatFields = []string{"form"}
 
 const (
 	maxFormatPerBatch = 16
-	maxFormatPerDay   = 64
+	maxFormatPerDay   = 32
 )
 
 func (n Name) isFormat() bool { return n == Number || n == Date }
@@ -45,7 +45,17 @@ func formatValid(name Name, value string) bool {
 	if name == Date {
 		return shape.ValidDate(p[2])
 	}
-	return shape.ValidNumber(p[2])
+	return shape.ValidNumber(p[2]) && canonical(p[2])
+}
+
+func canonical(mask string) bool {
+	layout, other := strings.CutPrefix(mask, "other:")
+	if !other {
+		return true
+	}
+	layout = strings.ReplaceAll(layout, "?", "a")
+	// non-ASCII digits keep a readable layout in "other"
+	return shape.Number(layout) == mask || shape.Number(strings.ReplaceAll(layout, "0", "١")) == mask
 }
 
 func formatEntries(m map[Event]int) int {

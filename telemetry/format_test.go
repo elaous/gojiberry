@@ -25,7 +25,7 @@ func TestFormatKeepsOnlyTheShape(t *testing.T) {
 }
 
 func TestFormatRefusesAnythingTyped(t *testing.T) {
-	for _, v := range []string{"form|pt-BR|1,5", "form|pt-BR|maria", "form|maria|0,0", "name|pt-BR|0,0", "form|pt-BR|0,0|x", "form|pt-BR", "form"} {
+	for _, v := range []string{"form|pt-BR|1,5", "form|pt-BR|maria", "form|maria|0,0", "name|pt-BR|0,0", "form|pt-BR|0,0|x", "form|pt-BR", "form", "form|pt-BR|other:??????"} {
 		if (Event{Number, v}).Valid() {
 			t.Errorf("%q was accepted", v)
 		}
@@ -64,7 +64,7 @@ func TestFormatDayCapSurvivesASnapshot(t *testing.T) {
 	now := time.Date(2030, 5, 1, 12, 0, 0, 0, time.UTC)
 	c := NewCounters()
 	for i := range maxFormatPerDay + 8 {
-		e := Format(Number, "form", "en-US", strings.Repeat("9", i%36+1)+";"+strings.Repeat("9", i/36+1))
+		e := Format(Number, "form", "en-US", strings.Repeat("9", i%36+1)+";")
 		c.Add(Batch{Day: "2030-05-01", Counts: []Count{{e.Name, e.Value, 1}}}, now)
 	}
 	if n := len(c.Report(1)); n != maxFormatPerDay {
@@ -73,4 +73,58 @@ func TestFormatDayCapSurvivesASnapshot(t *testing.T) {
 	if err := NewCounters().Restore(c.Snapshot(), now); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestFullestSnapshotStillFits(t *testing.T) {
+	now := time.Date(2030, 5, 1, 12, 0, 0, 0, time.UTC)
+	c := NewCounters()
+	for d := -RetentionDays; d <= 1; d++ {
+		day := now.AddDate(0, 0, d).Format(DayFormat)
+		var counts []Count
+		for name, a := range allowed {
+			if !name.isFormat() {
+				for _, v := range a.values {
+					counts = append(counts, Count{name, v, MaxTotal})
+				}
+			}
+		}
+		for i := range maxFormatPerDay {
+			e := Format(Number, "form", "es-419", strings.Repeat(`\`, 34-i%8)+strings.Repeat("9", i/8+1)+";")
+			counts = append(counts, Count{e.Name, e.Value, MaxTotal})
+		}
+		c.Add(Batch{Day: day, Counts: counts}, now)
+	}
+	data := c.Snapshot()
+	if len(data) > MaxSnapshot {
+		t.Fatalf("%d bytes, over %d", len(data), MaxSnapshot)
+	}
+	if err := NewCounters().Restore(data, now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestoreDropsOnlyAnUnknownMask(t *testing.T) {
+	now := time.Date(2030, 5, 1, 12, 0, 0, 0, time.UTC)
+	c := NewCounters()
+	c.Add(Batch{Day: "2030-05-01", Counts: []Count{{Feature, "find", 9}, {Number, "form|pt-BR|other:??", 1}}}, now)
+	back := NewCounters()
+	if err := back.Restore(c.Snapshot(), now); err != nil {
+		t.Fatal(err)
+	}
+	if got := back.Report(1); len(got) != 1 || got[0].Value != "find" {
+		t.Fatalf("%v", got)
+	}
+}
+
+func FuzzFormatOutputIsAccepted(f *testing.F) {
+	for _, s := range []string{"", "1,5", "1 234,56", `12\34;5`, "a1b2", "24/12/26", "-1.000", "١٢", "1'000.5", "(3)"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, typed string) {
+		for _, n := range []Name{Number, Date} {
+			if e := Format(n, "form", "pt-BR", typed); !e.Valid() {
+				t.Fatalf("%q gave %q", typed, e.Value)
+			}
+		}
+	})
 }

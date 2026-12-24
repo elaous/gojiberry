@@ -104,6 +104,9 @@ func decodeSnapshot(data []byte, now time.Time) (*decoded, error) {
 		for _, t := range list {
 			e := Event{t.Name, t.Value}
 			if !e.Valid() {
+				if e.Name.isFormat() {
+					continue // a mask an older or newer shape list wrote
+				}
 				return nil, ErrNotAllowed
 			}
 			if _, dup := m[e]; dup || t.N < 1 || t.N > MaxTotal {

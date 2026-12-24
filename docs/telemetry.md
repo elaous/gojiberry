@@ -48,8 +48,11 @@ and the shape of what was typed. The shape comes from
 any other text becomes `?`. The typed value MUST NOT be sent. A layout shows how long each part was.
 
 These entries show in `GET /admin/telemetry` from 1, because the rare shape is usually the bug. A batch holds at most
-16 of them and a day keeps at most 64. An observability sink receives only the field, never the language or shape. A
-server without this version refuses a whole batch that holds one.
+16 of them and a day keeps at most 32; later ones that day are dropped. An observability sink receives only the field, never the language or shape. With the noise step on, a small total can round
+away.
+
+A server without this version refuses a whole batch that holds one, and the browser keeps that batch, so its other
+counts wait too. Rolling a server back to such a version MUST be expected to reset its stored totals.
 
 ## Sinks: sharing the layer with operator observability
 
