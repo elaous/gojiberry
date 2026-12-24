@@ -51,6 +51,8 @@ var allowed = map[Name]struct {
 	Locale:  {"which translations matter", []string{"en", "de", "fr", "es", "other"}},
 	Error:   {"which failures are common, by fixed code only", []string{"load_failed", "save_failed", "send_failed", "unlock_failed"}},
 	Crash:   {"which part of the page crashes and how, by two fixed words (separate opt-in)", crashValues()},
+	Number:  {"how a number that could not be read was written, as a pattern like 0,0 with the language, never the digits", formatFields},
+	Date:    {"how a date that could not be read was written, as a pattern like dd/mm/yyyy with the language, never the date", formatFields},
 }
 
 var (
@@ -68,6 +70,9 @@ func (e Event) Valid() bool {
 	a, ok := allowed[e.Name]
 	if !ok {
 		return false
+	}
+	if e.Name.isFormat() {
+		return formatValid(e.Name, e.Value)
 	}
 	for _, v := range a.values {
 		if v == e.Value {
@@ -130,10 +135,11 @@ func (b Batch) Validate(now time.Time) error {
 	if d := day.Sub(today); d < -24*time.Hour || d > 24*time.Hour {
 		return errors.New("telemetry: the day is not today's")
 	}
-	if len(b.Counts) == 0 || len(b.Counts) > maxEntries() {
+	if len(b.Counts) == 0 || len(b.Counts) > maxEntries()+maxFormatPerBatch {
 		return errors.New("telemetry: the number of counts is out of range")
 	}
 	seen := map[Event]bool{}
+	formats := 0
 	for _, c := range b.Counts {
 		e := Event{c.Name, c.Value}
 		if !e.Valid() {
@@ -143,6 +149,12 @@ func (b Batch) Validate(now time.Time) error {
 			return errors.New("telemetry: a count is listed twice")
 		}
 		seen[e] = true
+		if e.Name.isFormat() {
+			formats++
+			if formats > maxFormatPerBatch {
+				return errors.New("telemetry: too many format failures")
+			}
+		}
 		if c.N < 1 || c.N > MaxCount {
 			return errors.New("telemetry: a count is out of range")
 		}

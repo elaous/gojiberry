@@ -141,7 +141,7 @@ func mergeDelta(remote, local, base *decoded) *decoded {
 	for day, m := range local.days {
 		for e, n := range m {
 			d := n - base.days[day][e]
-			if d <= 0 {
+			if d <= 0 || !room(out.days[day], e, maxFormatPerDay) {
 				continue
 			}
 			if out.days[day] == nil {

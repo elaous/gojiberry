@@ -44,7 +44,9 @@ func (c *Counters) Add(b Batch, now time.Time) {
 		c.days[b.Day] = m
 	}
 	for _, k := range b.Counts {
-		m[Event{k.Name, k.Value}] += k.N
+		if e := (Event{k.Name, k.Value}); room(m, e, maxFormatPerDay) {
+			m[e] += k.N
+		}
 	}
 	c.accepted++
 	if c.onChange != nil {
@@ -87,7 +89,7 @@ type Reported struct {
 	N     int    `json:"n"`
 }
 
-// k applies to the rounded number: a rare value points at none
+// k applies to the rounded number; format failures show from 1
 func (c *Counters) Report(k int) []Reported {
 	if k < 1 {
 		k = DefaultK
@@ -98,7 +100,7 @@ func (c *Counters) Report(k int) []Reported {
 	for d, m := range c.days {
 		for e, n := range m {
 			n = c.noisyLocked(d, e, n)
-			if n >= k {
+			if n >= k || (n >= 1 && e.Name.isFormat()) {
 				out = append(out, Reported{d, e.Name, e.Value, n})
 			}
 		}
