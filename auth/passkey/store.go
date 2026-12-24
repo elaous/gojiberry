@@ -302,8 +302,11 @@ func (s *AdapterStore) Create(ctx context.Context, a *Account) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, err := s.Get(ctx, a.ID); err == nil {
+	switch _, err := s.Get(ctx, a.ID); {
+	case err == nil:
 		return ErrExists
+	case !errors.Is(err, ErrNotFound):
+		return err
 	}
 	return s.putLocked(ctx, a)
 }

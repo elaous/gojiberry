@@ -72,7 +72,7 @@ var safeWords = []string{"passkey", "challenge", "store"}
 
 // expected errors are answers, not store failures
 func expected(err error) bool {
-	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrExists) || errors.Is(err, ErrLastPasskey)
+	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrLastPasskey)
 }
 
 func storeFailed(ctx context.Context, r report.Error, err error) error {
@@ -194,8 +194,11 @@ func (s *Service) create(ctx context.Context, a *Account) error {
 	}
 	s.acctMu.Lock()
 	defer s.acctMu.Unlock()
-	if _, err := s.store.Get(ctx, a.ID); err == nil {
+	switch _, err := s.store.Get(ctx, a.ID); {
+	case err == nil:
 		return ErrExists
+	case !errors.Is(err, ErrNotFound):
+		return err
 	}
 	return s.store.Put(ctx, a)
 }

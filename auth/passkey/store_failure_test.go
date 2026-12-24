@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elaous/gojiberry/auth"
+	"github.com/elaous/gojiberry/docstore"
 )
 
 const leak = "open /srv/data/cGFzc2tleTpzZWNyZXQ: passkey:c2VjcmV0 ana@opendocs.io"
@@ -49,6 +50,8 @@ func (s *failingStore) Update(ctx context.Context, id string, fn func(*Account) 
 	switch s.fail {
 	case "Update":
 		return errLeak
+	case "Exists":
+		return fmt.Errorf("%s: %w", leak, ErrExists)
 	case "Missing":
 		return fmt.Errorf("%s: %w", leak, ErrNotFound)
 	}
@@ -137,6 +140,9 @@ func TestStoreFailuresAreCodedAndCarryNoUserValues(t *testing.T) {
 	store.fail = "Update"
 	status, out = r.do("DELETE", "/auth/passkey/credentials/"+cred, session, nil)
 	check("remove", "PKY-011", status, 500, out)
+	store.fail = "Exists"
+	status, out = r.do("DELETE", "/auth/passkey/credentials/"+cred, session, nil)
+	check("remove, wrapped exists", "PKY-011", status, 500, out)
 	store.fail = "Missing"
 	status, out = r.do("DELETE", "/auth/passkey/credentials/"+cred, session, nil)
 	if status != http.StatusNotFound || out["error"] != ErrNotFound.Error() {
@@ -194,5 +200,37 @@ func TestAChallengeStoreThatCannotTakeIsLogged(t *testing.T) {
 	}
 	if strings.Contains(line, "/srv") || strings.Contains(line, "ana@") {
 		t.Errorf("leaks: %q", line)
+	}
+}
+
+func TestAFailedReadNeverOverwritesAnAccount(t *testing.T) {
+	ctx := context.Background()
+	inner := &failingStore{MemoryStore: NewMemoryStore()}
+	if err := inner.Put(ctx, &Account{ID: "google:1", Handle: []byte("h"), Name: "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	r := newRig(t, plainStore{inner})
+	inner.fail = "Get"
+	if err := r.svc.create(ctx, &Account{ID: "google:1", Handle: []byte("h2")}); !errors.Is(err, errLeak) {
+		t.Fatalf("create with a failing read: %v", err)
+	}
+	inner.fail = ""
+	a, err := inner.Get(ctx, "google:1")
+	if err != nil || a.Name != "kept" {
+		t.Fatalf("overwritten: %+v %v", a, err)
+	}
+}
+
+type failingLoad struct{ docstore.Adapter }
+
+func (failingLoad) Load(context.Context, string) (docstore.Document, error) {
+	return docstore.Document{}, errLeak
+}
+
+func TestAdapterStoreCreateStopsOnAFailedRead(t *testing.T) {
+	mem := docstore.NewMemoryAdapter()
+	s := &AdapterStore{Adapter: failingLoad{mem}}
+	if err := s.Create(context.Background(), &Account{ID: "google:1", Handle: []byte("h")}); !errors.Is(err, errLeak) {
+		t.Fatalf("%v", err)
 	}
 }
