@@ -20,6 +20,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 
 	"github.com/elaous/gojiberry/auth"
+	"github.com/elaous/otel-utils/report"
 )
 
 // Config configures a Service.
@@ -50,6 +51,11 @@ var (
 	errStore           = errors.New("passkey: the challenge store failed")
 	ErrBusy            = errors.New("passkey: too many sign-ins in progress; try again shortly")
 )
+
+// log messages carry no account or credential ids
+var reports = report.Registry{
+	"PKY-001": "passkey: clone warning: the signature counter did not go up; sign-in refused",
+}
 
 type accountLimited struct{ wait time.Duration }
 
@@ -336,7 +342,7 @@ func (s *Service) LoginFinish(ctx context.Context, token string, body []byte) (*
 		return nil, err
 	}
 	if cred.Authenticator.CloneWarning {
-		log.Printf("passkey: clone warning for account %s, credential %s: the signature counter did not go up; sign-in refused", fresh.ID, base64.RawURLEncoding.EncodeToString(cred.ID))
+		log.Print(reports.New("PKY-001", nil, nil, nil))
 		return nil, ErrCloneDetected
 	}
 	return fresh, nil
