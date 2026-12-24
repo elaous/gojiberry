@@ -3,7 +3,6 @@ package auth
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -59,6 +58,7 @@ func (m *Manager) handleLoginFor(name string) http.HandlerFunc {
 			return
 		}
 		if err != nil {
+			logStoreFailure(r.Context(), reports.New("AUT-001", nil, err, nil, safeWords...))
 			http.Error(w, "auth: generating state", http.StatusInternalServerError)
 			return
 		}
@@ -76,7 +76,7 @@ func (m *Manager) handleCallbackFor(name string) http.HandlerFunc {
 		stateToken := r.URL.Query().Get("state")
 		state, ok, err := m.store.TakeState(r.Context(), stateToken)
 		if err != nil {
-			log.Printf("auth: taking the login state: %v", err)
+			logStoreFailure(r.Context(), reports.New("AUT-002", nil, err, nil, safeWords...))
 			http.Error(w, "auth: session store unavailable", http.StatusServiceUnavailable)
 			return
 		}
@@ -127,7 +127,8 @@ func (m *Manager) handleCallbackFor(name string) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			http.Error(w, "auth: creating session: "+err.Error(), http.StatusInternalServerError)
+			logStoreFailure(ctx, reports.New("AUT-003", nil, err, nil, safeWords...))
+			http.Error(w, "auth: creating session failed", http.StatusInternalServerError)
 			return
 		}
 
@@ -164,7 +165,7 @@ func (m *Manager) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if token, ok := bearerToken(r); ok {
 		// a failed delete leaves the session valid: client retries
 		if err := m.store.DeleteSession(r.Context(), token); err != nil {
-			log.Printf("auth: deleting a session: %v", err)
+			logStoreFailure(r.Context(), reports.New("AUT-004", nil, err, nil, safeWords...))
 			http.Error(w, "auth: session store unavailable", http.StatusServiceUnavailable)
 			return
 		}
@@ -187,7 +188,7 @@ func (m *Manager) CurrentUser(r *http.Request) (User, bool) {
 	u, ok, err := m.store.GetSession(r.Context(), token)
 	if err != nil {
 		// fail closed: a store that cannot answer signs nobody in
-		log.Printf("auth: reading a session: %v", err)
+		logStoreFailure(r.Context(), reports.New("AUT-005", nil, err, nil, safeWords...))
 		return User{}, false
 	}
 	if !ok && m.missLimiter != nil {

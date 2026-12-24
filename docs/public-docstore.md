@@ -708,6 +708,7 @@ State plainly, before launch:
    `GOJIBERRY_DOCSTORE_SESSIONS=store` keeps them under `auth/session/` and `auth/state/`
    (`auth/sessionstore`, see [encryption-and-passkeys.md](encryption-and-passkeys.md) B.1; a store without
    conditional writes warns and falls back to memory, `store-required` refuses to start).
+   A session-store failure is logged masked, as `AUT-001` to `AUT-005` (`SST-001` for the sweep).
 2. The budget counts bytes the service knows about; it does not read the backend's disk usage.
 3. `Sweep` still reads every tombstone and report record each cycle (their own timestamps), which
    is bounded by the report cap and the takedown rate but is not free.

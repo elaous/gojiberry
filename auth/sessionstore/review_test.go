@@ -1,9 +1,12 @@
 package sessionstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"math"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -279,5 +282,29 @@ func TestScheduledSweepStillDeletesDeadSessions(t *testing.T) {
 	}
 	if metas, _ := mem.List(ctx); len(metas) != 0 {
 		t.Fatalf("left after the hour: %+v", metas)
+	}
+}
+
+type leakyList struct{ *docstore.MemoryAdapter }
+
+func (leakyList) ListPrefix(context.Context, string) ([]docstore.Meta, error) {
+	return nil, errors.New("open /srv/data/__sessions__: ana@opendocs.io")
+}
+
+func TestASweepFailureIsCodedAndCarriesNoUserValues(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	s, err := New(leakyList{docstore.NewMemoryAdapter()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.step(context.Background(), &sweepSchedule{})
+	line := logs.String()
+	if !strings.Contains(line, "SST-001 ") || !strings.Contains(line, "sessionstore/sessionstore.go:") {
+		t.Errorf("logged %q", line)
+	}
+	if strings.Contains(line, "/srv") || strings.Contains(line, "ana@") {
+		t.Errorf("leaks: %q", line)
 	}
 }
