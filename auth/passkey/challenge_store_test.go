@@ -1,8 +1,15 @@
 package passkey
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -633,6 +640,38 @@ func TestChallengeStoreFailureIs500NotBadRequest(t *testing.T) {
 	}
 	if msg, _ := out["error"].(string); strings.Contains(msg, "db.internal") {
 		t.Fatalf("the store's error leaks to the client: %q", msg)
+	}
+}
+
+type leakyChallenges struct{ ChallengeStore }
+
+func (leakyChallenges) Put(_ context.Context, c Challenge) (string, error) {
+	row, _ := json.Marshal(c)
+	return "", fmt.Errorf("insert failed: connection refused, account %s, email %s, row %s", c.Account, c.Email, row)
+}
+
+func TestChallengeStoreFailureIsLoggedWithoutUserValues(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	r := newRigWith(t, NewMemoryStore(), Config{Challenges: leakyChallenges{NewMemoryChallenges(0)}})
+	code, out := r.do("POST", "/auth/passkey/register/begin", "", []byte(`{"email":"ana@opendocs.io","name":"Ana"}`))
+	if code != http.StatusInternalServerError {
+		t.Fatalf("%d %v", code, out)
+	}
+	line := logs.String()
+	for _, want := range []string{"PKY-002", "challenge store failed", "connection refused", "passkey/service.go:"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("no %q in %q", want, line)
+		}
+	}
+	for _, private := range []string{"ana@opendocs.io", "Ana"} {
+		if strings.Contains(line, private) {
+			t.Errorf("logged %q: %q", private, line)
+		}
+	}
+	if regexp.MustCompile(`[A-Za-z0-9_-]{16}`).MatchString(strings.ReplaceAll(line, "passkey/service.go", "")) {
+		t.Errorf("logged an identifier: %q", line)
 	}
 }
 

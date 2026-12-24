@@ -55,6 +55,7 @@ var (
 // log messages carry no account or credential ids
 var reports = report.Registry{
 	"PKY-001": "passkey: clone warning: the signature counter did not go up; sign-in refused",
+	"PKY-002": "passkey: internal error",
 }
 
 type accountLimited struct{ wait time.Duration }
@@ -455,7 +456,7 @@ func fail(w http.ResponseWriter, err error) {
 	}
 	msg := err.Error()
 	if status == http.StatusInternalServerError {
-		log.Printf("passkey: %v", err)
+		log.Print(reports.New("PKY-002", nil, err, nil, "passkey", "challenge", "store"))
 		msg = "passkey: internal error; try again shortly"
 	}
 	out := map[string]string{"error": msg}
