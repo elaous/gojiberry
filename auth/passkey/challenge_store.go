@@ -339,7 +339,7 @@ const startSweepAttempts = 4
 
 func (s *StoreChallenges) RunChallengeSweep(ctx context.Context, interval time.Duration) {
 	if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
-		log.Printf("passkey: sweeping shared challenges: %v", err)
+		log.Print(reports.New("PKY-013", nil, err, nil, safeWords...))
 	}
 	s.sweepEvery(ctx, interval)
 }
@@ -353,13 +353,14 @@ func (s *StoreChallenges) StartChallengeSweep(ctx context.Context, interval time
 		}
 		var le *sweepListError
 		if !errors.As(err, &le) {
-			log.Printf("passkey: sweeping shared challenges at start: %v", err)
+			log.Print(reports.New("PKY-015", nil, err, nil, safeWords...))
 			break
 		}
-		log.Printf("passkey: sweeping shared challenges at start (attempt %d of %d): %v", attempt, startSweepAttempts, err)
 		if attempt == startSweepAttempts {
+			log.Print(reports.New("PKY-015", nil, err, nil, safeWords...))
 			break
 		}
+		log.Print(reports.New("PKY-014", nil, err, nil, safeWords...))
 		select {
 		case <-ctx.Done():
 		case <-time.After(backoff):
@@ -381,7 +382,7 @@ func (s *StoreChallenges) sweepEvery(ctx context.Context, interval time.Duration
 			return
 		case <-t.C:
 			if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("passkey: sweeping shared challenges: %v", err)
+				log.Print(reports.New("PKY-013", nil, err, nil, safeWords...))
 			}
 		}
 	}

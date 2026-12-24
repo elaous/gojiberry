@@ -113,6 +113,22 @@ func TestAFailedSessionSaveIsCodedAndNotAnswered(t *testing.T) {
 	checkCoded(t, "AUT-003", logs.String(), w.Body.String())
 }
 
+func TestAnExpiredRequestStillLogsTheStoreFailure(t *testing.T) {
+	f := newFakeOIDCProvider(t)
+	m := newTestManager(t, f.srv.URL)
+	m.SetSessionStore(failingStore{})
+	logs := captureLog(t)
+
+	ctx, cancel := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, "/auth/me", nil).WithContext(ctx)
+	req.Header.Set("Authorization", "Bearer token")
+	m.CurrentUser(req)
+	if !strings.Contains(logs.String(), "AUT-005 ") {
+		t.Errorf("logged %q", logs)
+	}
+}
+
 func TestACanceledRequestLogsNoStoreFailure(t *testing.T) {
 	f := newFakeOIDCProvider(t)
 	m := newTestManager(t, f.srv.URL)

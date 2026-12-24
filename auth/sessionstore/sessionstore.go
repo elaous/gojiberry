@@ -49,6 +49,8 @@ const (
 	sessionListEvery = 10 * time.Minute
 )
 
+var safeWords = []string{"session", "sessions", "state", "store"}
+
 // log messages carry no tokens or user values
 var reports = report.Registry{
 	"SST-001": "sessionstore: sweeping shared sessions failed",
@@ -524,7 +526,7 @@ func (s *Store) step(ctx context.Context, c *sweepSchedule) {
 		c.sessionsListed(now)
 	}
 	if err != nil && ctx.Err() == nil {
-		log.Print(reports.New("SST-001", nil, err, nil, "session", "sessions", "state", "store"))
+		log.Print(reports.New("SST-001", nil, err, nil, safeWords...))
 	}
 }
 
