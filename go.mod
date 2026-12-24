@@ -13,6 +13,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/coreos/go-oidc/v3 v3.20.0
 	github.com/dslipak/pdf v0.0.2
+	github.com/elaous/otel-utils v0.0.0-20261224151043-fc771520a548
 	github.com/elaous/xango v0.1.1
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/fxamacker/cbor/v2 v2.9.4

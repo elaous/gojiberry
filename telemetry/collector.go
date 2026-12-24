@@ -127,10 +127,16 @@ func (c *Collector) Record(name Name, value string) error {
 	if (!c.on || e.Name == Crash) && (!c.crashOn || e.Name != Crash) || (!c.sampled && !c.logOn) {
 		return nil
 	}
-	if c.counts[e] < MaxCount {
+	if c.counts[e] < MaxCount && room(c.counts, e, maxFormatPerBatch) {
 		c.counts[e]++
 	}
 	return nil
+}
+
+// RecordFormat counts a value that could not be read, by shape only.
+func (c *Collector) RecordFormat(name Name, field, locale, typed string) error {
+	e := Format(name, field, locale, typed)
+	return c.Record(e.Name, e.Value)
 }
 
 func (c *Collector) Batch() (b Batch, ok bool) {

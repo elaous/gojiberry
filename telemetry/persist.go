@@ -97,17 +97,23 @@ func decodeSnapshot(data []byte, now time.Time) (*decoded, error) {
 		if t, err := time.Parse(DayFormat, d); err != nil || t.Format(DayFormat) != d {
 			return nil, errors.New("telemetry: a day is not a date")
 		}
-		if len(list) > maxEntries() {
+		if len(list) > maxEntries()+maxFormatPerDay {
 			return nil, errors.New("telemetry: too many totals for a day")
 		}
 		m := map[Event]int{}
 		for _, t := range list {
 			e := Event{t.Name, t.Value}
 			if !e.Valid() {
+				if e.Name.isFormat() {
+					continue // a mask an older or newer shape list wrote
+				}
 				return nil, ErrNotAllowed
 			}
 			if _, dup := m[e]; dup || t.N < 1 || t.N > MaxTotal {
 				return nil, errors.New("telemetry: a total is listed twice or out of range")
+			}
+			if !room(m, e, maxFormatPerDay) {
+				return nil, errors.New("telemetry: too many format failures for a day")
 			}
 			m[e] = t.N
 		}

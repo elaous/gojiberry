@@ -31,7 +31,11 @@ func (s *Server) syncUsageAllowlist() {
 
 func (s *Server) routeUsage(b telemetry.Batch) {
 	for _, c := range b.Counts {
-		s.obs.Usage(string(c.Name), c.Value, c.N)
+		choice := c.Value
+		if c.Name == telemetry.Number || c.Name == telemetry.Date {
+			choice = telemetry.Field(c.Value)
+		}
+		s.obs.Usage(string(c.Name), choice, c.N)
 	}
 }
 

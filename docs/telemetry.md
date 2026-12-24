@@ -17,7 +17,7 @@ roadmap item 57 is the plan.
 - Time is a day (UTC) and nothing finer. Counts are summed on arrival; nothing is kept per request, so no
   sequence of one visitor's actions can be rebuilt, and nothing links two visits or two devices.
 - Sent only to the docstore server the person confirmed in the People tab, never to a third party.
-- The server keeps the totals for 90 days and reports only totals of at least 5 (`GET /admin/telemetry`).
+- The server keeps the totals for 90 days and reports only totals of at least 5, format failures from 1 (`GET /admin/telemetry`).
 - The operator can turn the receiver on with `GOJIBERRY_DOCSTORE_TELEMETRY=on` (it is off, and the route does
   not exist, without it); unsetting it is the kill switch.
 
@@ -32,10 +32,27 @@ name, a value and how many times. Nothing else is accepted.
 | `crash` | `editor_panic`, `editor_trap`, `editor_error`, `editor_rejection`, `files_panic`, `files_trap`, `files_error`, `files_rejection`, `save_panic`, `save_trap`, `save_error`, `save_rejection`, `collab_panic`, `collab_trap`, `collab_error`, `collab_rejection`, `speech_panic`, `speech_trap`, `speech_error`, `speech_rejection`, `worker_panic`, `worker_trap`, `worker_error`, `worker_rejection`, `page_panic`, `page_trap`, `page_error`, `page_rejection` | which part of the page crashes and how, by two fixed words; a separate opt-in (see "Crash codes") |
 | `error` | `load_failed`, `save_failed`, `send_failed`, `unlock_failed` | which failures are common, by fixed code only |
 | `feature` | `format`, `styles`, `symbols`, `keys`, `comments`, `review`, `outline`, `check`, `images`, `find`, `spell`, `language`, `stats`, `share`, `people`, `migrate`, `page`, `save`, `transfer`, `privacy` | which parts of the editor matter, counted when a side panel is opened |
+| `date` | `form` | how a date that could not be read was written (see "Format failures") |
 | `load` | `under_1s`, `1_to_3s`, `3_to_10s`, `over_10s` | where the app is slow to start |
 | `locale` | `en`, `de`, `fr`, `es`, `other` | which translations matter |
+| `number` | `form` | how a number that could not be read was written (see "Format failures") |
 
 A test keeps this table in step with the allowlist in `telemetry/telemetry.go`.
+
+## Format failures
+
+When a number or date cannot be read, the value of a `number` or `date` entry is three parts, for example
+`form|pt-BR|0,0`: the field (from the list above), the browser language (a listed language and region, or `other`)
+and the shape of what was typed. The shape comes from
+[otel-utils](https://github.com/elaous/otel-utils): digits become `0` or a date pattern such as `dd/mm/yyyy`, and
+any other text becomes `?`. The typed value MUST NOT be sent. A layout shows how long each part was.
+
+These entries show in `GET /admin/telemetry` from 1, because the rare shape is usually the bug. A batch holds at most
+16 of them and a day keeps at most 32; later ones that day are dropped. An observability sink receives only the field, never the language or shape. With the noise step on, a small total can round
+away.
+
+A server without this version refuses a whole batch that holds one, and the browser keeps that batch, so its other
+counts wait too. Rolling a server back to such a version MUST be expected to reset its stored totals.
 
 ## Sinks: sharing the layer with operator observability
 
