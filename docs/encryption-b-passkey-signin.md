@@ -24,6 +24,8 @@ This is part of the design [Encryption with SSH keys and passkeys](encryption-an
    Sign-in refuses a credential whose signature counter did not go up (`CloneWarning`: logged without account or credential IDs,
    401, the credential stays flagged: remove it and register again). A server keeps at most
    10,000 unfinished ceremonies (503 beyond), and the provider name `passkey` is reserved.
+   A store failure is logged as `PKY-002` to `PKY-012`, masked, and answers 500 without detail
+   (401 for a failed sign-in, 410 for a challenge that could not be read).
 4. **Discoverable credentials** allow signing in without typing a username. A person can
    register several passkeys, list them and remove one (not the last, unless another way
    to sign in exists).

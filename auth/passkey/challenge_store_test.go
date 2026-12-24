@@ -660,7 +660,7 @@ func TestChallengeStoreFailureIsLoggedWithoutUserValues(t *testing.T) {
 		t.Fatalf("%d %v", code, out)
 	}
 	line := logs.String()
-	for _, want := range []string{"PKY-002", "challenge store failed", "connection refused", "passkey/service.go:"} {
+	for _, want := range []string{"PKY-002", "saving a challenge failed", "connection refused", "passkey/service.go:"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("no %q in %q", want, line)
 		}

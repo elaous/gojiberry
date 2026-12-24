@@ -48,14 +48,38 @@ var (
 	ErrCloneDetected   = errors.New("passkey: this passkey may have been cloned; sign-in refused")
 	ErrSessionMismatch = errors.New("passkey: this registration was started by another session")
 	ErrRateLimited     = errors.New("passkey: too many requests; wait a moment and try again")
-	errStore           = errors.New("passkey: the challenge store failed")
+	errStore           = errors.New("passkey: a store failed")
 	ErrBusy            = errors.New("passkey: too many sign-ins in progress; try again shortly")
 )
 
 // log messages carry no account or credential ids
 var reports = report.Registry{
 	"PKY-001": "passkey: clone warning: the signature counter did not go up; sign-in refused",
-	"PKY-002": "passkey: internal error",
+	"PKY-002": "passkey: saving a challenge failed",
+	"PKY-003": "passkey: taking a challenge failed",
+	"PKY-004": "passkey: registration start: reading the account failed",
+	"PKY-005": "passkey: registration finish: reading the account failed",
+	"PKY-006": "passkey: registration finish: creating the account failed",
+	"PKY-007": "passkey: registration finish: updating the account failed",
+	"PKY-008": "passkey: sign-in: looking up the account failed",
+	"PKY-009": "passkey: sign-in: updating the account failed",
+	"PKY-010": "passkey: listing credentials: reading the account failed",
+	"PKY-011": "passkey: removing a credential: updating the account failed",
+	"PKY-012": "passkey: starting a session failed",
+}
+
+var safeWords = []string{"passkey", "challenge", "store"}
+
+// expected errors are answers, not store failures
+func expected(err error) bool {
+	return errors.Is(err, ErrNotFound) || errors.Is(err, ErrLastPasskey)
+}
+
+func storeFailed(ctx context.Context, r report.Error, err error) error {
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		log.Print(r)
+	}
+	return fmt.Errorf("%w: %w", errStore, err)
 }
 
 type accountLimited struct{ wait time.Duration }
@@ -131,15 +155,17 @@ func New(cfg Config, store Store, sessions *auth.Manager) (*Service, error) {
 func (s *Service) put(ctx context.Context, p pending) (string, error) {
 	p.Expires = time.Now().Add(s.ttl)
 	tok, err := s.challenges.Put(ctx, p)
-	if err != nil && !errors.Is(err, ErrBusy) && ctx.Err() == nil {
-		// a store failure is the server's, not a bad request
-		return "", fmt.Errorf("%w: %w", errStore, err)
+	if err != nil && !errors.Is(err, ErrBusy) {
+		return "", storeFailed(ctx, reports.New("PKY-002", nil, err, nil, safeWords...), err)
 	}
 	return tok, err
 }
 
 func (s *Service) take(ctx context.Context, token string) (pending, bool) {
 	p, ok, err := s.challenges.Take(ctx, token)
+	if err != nil {
+		_ = storeFailed(ctx, reports.New("PKY-003", nil, err, nil, safeWords...), err)
+	}
 	if err != nil || !ok || time.Now().After(p.Expires) {
 		return pending{}, false
 	}
@@ -168,8 +194,11 @@ func (s *Service) create(ctx context.Context, a *Account) error {
 	}
 	s.acctMu.Lock()
 	defer s.acctMu.Unlock()
-	if _, err := s.store.Get(ctx, a.ID); err == nil {
+	switch _, err := s.store.Get(ctx, a.ID); {
+	case err == nil:
 		return ErrExists
+	case !errors.Is(err, ErrNotFound):
+		return err
 	}
 	return s.store.Put(ctx, a)
 }
@@ -189,7 +218,7 @@ func (s *Service) RegistrationStart(ctx context.Context, accountID, email, name 
 			a = &Account{ID: accountID, Handle: h, Email: email, Name: name, Created: time.Now()}
 			create = true
 		case err != nil:
-			return nil, "", err
+			return nil, "", storeFailed(ctx, reports.New("PKY-004", nil, err, nil, safeWords...), err)
 		}
 		acct = a
 	} else {
@@ -236,6 +265,9 @@ func (s *Service) RegistrationFinish(ctx context.Context, signedIn, token, label
 	} else {
 		a, err := s.store.Get(ctx, p.Account)
 		if err != nil {
+			if !expected(err) {
+				err = storeFailed(ctx, reports.New("PKY-005", nil, err, nil, safeWords...), err)
+			}
 			return nil, nil, false, err
 		}
 		acct = a
@@ -262,6 +294,9 @@ func (s *Service) RegistrationFinish(ctx context.Context, signedIn, token, label
 				// another ceremony won the conditional create: nothing written for this one
 				return nil, nil, false, ErrAlreadyCreated
 			}
+			if !expected(err) {
+				err = storeFailed(ctx, reports.New("PKY-006", nil, err, nil, safeWords...), err)
+			}
 			return nil, nil, false, err
 		}
 	} else {
@@ -272,6 +307,9 @@ func (s *Service) RegistrationFinish(ctx context.Context, signedIn, token, label
 			return nil
 		})
 		if err != nil {
+			if !expected(err) {
+				err = storeFailed(ctx, reports.New("PKY-007", nil, err, nil, safeWords...), err)
+			}
 			return nil, nil, false, err
 		}
 	}
@@ -301,6 +339,9 @@ func (s *Service) LoginFinish(ctx context.Context, token string, body []byte) (*
 	user, cred, err := s.wa.FinishPasskeyLogin(func(_, handle []byte) (webauthn.User, error) {
 		a, err := s.store.ByHandle(ctx, handle)
 		if err != nil {
+			if !expected(err) {
+				err = storeFailed(ctx, reports.New("PKY-008", nil, err, nil, safeWords...), err)
+			}
 			return nil, err
 		}
 		found = a
@@ -340,6 +381,9 @@ func (s *Service) LoginFinish(ctx context.Context, token string, body []byte) (*
 		return nil
 	})
 	if err != nil {
+		if !expected(err) {
+			err = storeFailed(ctx, reports.New("PKY-009", nil, err, nil, safeWords...), err)
+		}
 		return nil, err
 	}
 	if cred.Authenticator.CloneWarning {
@@ -350,7 +394,11 @@ func (s *Service) LoginFinish(ctx context.Context, token string, body []byte) (*
 }
 
 func (s *Service) Session(a *Account) (string, error) {
-	return s.sessions.StartSession(sessionUser(a))
+	tok, err := s.sessions.StartSession(sessionUser(a))
+	if err != nil && !errors.Is(err, auth.ErrStoreFull) {
+		return "", storeFailed(context.Background(), reports.New("PKY-012", nil, err, nil, safeWords...), err)
+	}
+	return tok, err
 }
 
 func sessionUser(a *Account) auth.User { return auth.User{ID: a.ID, Name: a.Name} }
@@ -380,14 +428,14 @@ func (s *Service) Credentials(ctx context.Context, accountID string) ([]Credenti
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, storeFailed(ctx, reports.New("PKY-010", nil, err, nil, safeWords...), err)
 	}
 	return a.Credentials, nil
 }
 
 // Remove takes a passkey out of an account.
 func (s *Service) Remove(ctx context.Context, accountID, credentialID string) error {
-	return s.update(ctx, accountID, func(a *Account) error {
+	err := s.update(ctx, accountID, func(a *Account) error {
 		idx := -1
 		for i, c := range a.Credentials {
 			if c.ID() == credentialID {
@@ -403,6 +451,10 @@ func (s *Service) Remove(ctx context.Context, accountID, credentialID string) er
 		a.Credentials = append(a.Credentials[:idx], a.Credentials[idx+1:]...)
 		return nil
 	})
+	if err != nil && !expected(err) {
+		return storeFailed(ctx, reports.New("PKY-011", nil, err, nil, safeWords...), err)
+	}
+	return err
 }
 
 func (s *Service) Handler() http.Handler {
@@ -437,27 +489,29 @@ func jsonOut(w http.ResponseWriter, status int, v any) {
 func fail(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	code := ""
+	msg := ""
+	// a store may wrap a sentinel with user values: answer the sentinel
 	switch {
+	case errors.Is(err, errStore):
+		status, msg = http.StatusInternalServerError, "passkey: internal error; try again shortly"
 	case errors.Is(err, ErrNotFound):
-		status = http.StatusNotFound
+		status, msg = http.StatusNotFound, ErrNotFound.Error()
 	case errors.Is(err, ErrBadChallenge):
 		status = http.StatusGone
 	case errors.Is(err, ErrLastPasskey):
-		status = http.StatusConflict
+		status, msg = http.StatusConflict, ErrLastPasskey.Error()
 	case errors.Is(err, ErrAlreadyCreated):
 		status = http.StatusConflict
 		code = "account_exists"
 	case errors.Is(err, ErrSessionMismatch):
 		status = http.StatusForbidden
 	case errors.Is(err, ErrBusy):
-		status = http.StatusServiceUnavailable
-	case errors.Is(err, errStore):
-		status = http.StatusInternalServerError
+		status, msg = http.StatusServiceUnavailable, ErrBusy.Error()
+	case errors.Is(err, auth.ErrStoreFull):
+		status, msg = http.StatusServiceUnavailable, auth.ErrStoreFull.Error()
 	}
-	msg := err.Error()
-	if status == http.StatusInternalServerError {
-		log.Print(reports.New("PKY-002", nil, err, nil, "passkey", "challenge", "store"))
-		msg = "passkey: internal error; try again shortly"
+	if msg == "" {
+		msg = err.Error()
 	}
 	out := map[string]string{"error": msg}
 	if code != "" {
