@@ -336,18 +336,32 @@ func TestACloneIsRefused(t *testing.T) {
 	defer log.SetOutput(os.Stderr)
 	r := newRig(t, NewMemoryStore())
 	r.register("ana@opendocs.io", "")
+	var accountID string
 	for range 2 {
-		if code, _ := r.login(); code != 200 {
+		code, out := r.login()
+		if code != 200 {
 			t.Fatal(code)
 		}
+		accountID = out["user"].(map[string]any)["ID"].(string)
+	}
+	cs, err := r.svc.Credentials(context.Background(), accountID)
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("%v %v", cs, err)
 	}
 	r.user.Counter = 0 // a copy of the authenticator that was made earlier
 	code, out := r.login()
 	if code != http.StatusUnauthorized || out["auth_token"] != nil {
 		t.Fatalf("a counter that went back: %d %v", code, out)
 	}
-	if !strings.Contains(logs.String(), "clone warning") {
-		t.Errorf("logged: %q", logs.String())
+	line := logs.String()
+	if !strings.Contains(line, "PKY-001 passkey: clone warning") || !strings.Contains(line, "passkey/service.go:") {
+		t.Errorf("logged: %q", line)
+	}
+	_, random, _ := strings.Cut(accountID, ":")
+	for _, private := range []string{random, cs[0].ID(), "ana@opendocs.io"} {
+		if private == "" || strings.Contains(line, private) {
+			t.Errorf("logged %q: %q", private, line)
+		}
 	}
 	r.user.Counter = 100
 	if code, _ := r.login(); code != http.StatusUnauthorized {

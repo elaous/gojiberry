@@ -21,7 +21,7 @@ This is part of the design [Encryption with SSH keys and passkeys](encryption-an
    account) is future work. Linking a passkey to an existing OIDC identity is done while
    signed in with that identity (the e-mail in the request body is ignored then), and the
    registration token can only be finished by the session that began it.
-   Sign-in refuses a credential whose signature counter did not go up (`CloneWarning`: logged,
+   Sign-in refuses a credential whose signature counter did not go up (`CloneWarning`: logged without account or credential IDs,
    401, the credential stays flagged: remove it and register again). A server keeps at most
    10,000 unfinished ceremonies (503 beyond), and the provider name `passkey` is reserved.
 4. **Discoverable credentials** allow signing in without typing a username. A person can
