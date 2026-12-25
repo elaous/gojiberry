@@ -234,3 +234,31 @@ func TestAdapterStoreCreateStopsOnAFailedRead(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+type leakyChallengeList struct{ *docstore.MemoryAdapter }
+
+func (leakyChallengeList) ListPrefix(context.Context, string) ([]docstore.Meta, error) {
+	return nil, errLeak
+}
+
+func TestChallengeSweepFailuresAreCodedAndCarryNoUserValues(t *testing.T) {
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	defer log.SetOutput(os.Stderr)
+	s, err := NewStoreChallenges(leakyChallengeList{docstore.NewMemoryAdapter()}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.StartChallengeSweep(ctx, time.Hour)
+	line := logs.String()
+	if strings.Count(line, "PKY-014 ") != startSweepAttempts-1 || strings.Count(line, "PKY-015 ") != 1 {
+		t.Errorf("logged %q", line)
+	}
+	for _, private := range []string{"/srv", "cGFz", "c2VjcmV0", "ana@"} {
+		if strings.Contains(line, private) {
+			t.Errorf("%q reached the log %q", private, line)
+		}
+	}
+}

@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elaous/gojiberry/observe"
 	"log"
 	"strconv"
 	"strings"
@@ -18,6 +17,8 @@ import (
 
 	"github.com/elaous/gojiberry/auth"
 	"github.com/elaous/gojiberry/docstore"
+	"github.com/elaous/gojiberry/observe"
+	"github.com/elaous/otel-utils/report"
 )
 
 const (
@@ -47,6 +48,13 @@ const (
 
 	sessionListEvery = 10 * time.Minute
 )
+
+var safeWords = []string{"session", "sessions", "state", "store"}
+
+// log messages carry no tokens or user values
+var reports = report.Registry{
+	"SST-001": "sessionstore: sweeping shared sessions failed",
+}
 
 // Store is an auth.SessionStore over a docstore.Adapter.
 type Store struct {
@@ -518,7 +526,7 @@ func (s *Store) step(ctx context.Context, c *sweepSchedule) {
 		c.sessionsListed(now)
 	}
 	if err != nil && ctx.Err() == nil {
-		log.Printf("sessionstore: sweeping shared sessions: %v", err)
+		log.Print(reports.New("SST-001", nil, err, nil, safeWords...))
 	}
 }
 

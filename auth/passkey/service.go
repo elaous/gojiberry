@@ -66,6 +66,9 @@ var reports = report.Registry{
 	"PKY-010": "passkey: listing credentials: reading the account failed",
 	"PKY-011": "passkey: removing a credential: updating the account failed",
 	"PKY-012": "passkey: starting a session failed",
+	"PKY-013": "passkey: sweeping shared challenges failed",
+	"PKY-014": "passkey: start sweep: listing challenges failed; retrying",
+	"PKY-015": "passkey: start sweep failed",
 }
 
 var safeWords = []string{"passkey", "challenge", "store"}
