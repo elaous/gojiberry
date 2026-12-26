@@ -493,6 +493,7 @@ func fail(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	code := ""
 	msg := ""
+	var blocked *auth.MissLimitError
 	// a store may wrap a sentinel with user values: answer the sentinel
 	switch {
 	case errors.Is(err, errStore):
@@ -508,6 +509,9 @@ func fail(w http.ResponseWriter, err error) {
 		code = "account_exists"
 	case errors.Is(err, ErrSessionMismatch):
 		status = http.StatusForbidden
+	case errors.As(err, &blocked):
+		w.Header().Set("Retry-After", strconv.Itoa(int(blocked.Wait/time.Second)+1))
+		status, msg = http.StatusTooManyRequests, ErrRateLimited.Error()
 	case errors.Is(err, ErrBusy):
 		status, msg = http.StatusServiceUnavailable, ErrBusy.Error()
 	case errors.Is(err, auth.ErrStoreFull):
@@ -523,6 +527,15 @@ func fail(w http.ResponseWriter, err error) {
 	jsonOut(w, status, out)
 }
 
+// an unread session must not register as signed out
+func (s *Service) readSession(r *http.Request) (auth.User, bool, error) {
+	u, ok, err := s.sessions.ReadSession(r)
+	if errors.Is(err, auth.ErrSessionUnread) {
+		err = fmt.Errorf("%w: %w", errStore, err)
+	}
+	return u, ok, err
+}
+
 func (s *Service) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -530,8 +543,13 @@ func (s *Service) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct{ Email, Name string }
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
+	u, ok, err := s.readSession(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	accountID := ""
-	if u, ok := s.sessions.CurrentUser(r); ok {
+	if ok {
 		// signed in: the passkey links to this identity, not the body's claim
 		accountID = u.ID
 		in.Email, in.Name = u.Email, u.Name
@@ -554,8 +572,13 @@ func (s *Service) handleRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	u, ok, err := s.readSession(r)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	signedIn := ""
-	if u, ok := s.sessions.CurrentUser(r); ok {
+	if ok {
 		signedIn = u.ID
 	}
 	acct, cred, newSession, err := s.RegistrationFinish(r.Context(), signedIn, r.URL.Query().Get("token"), r.URL.Query().Get("label"), body)

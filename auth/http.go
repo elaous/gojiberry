@@ -174,27 +174,33 @@ func (m *Manager) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Manager) CurrentUser(r *http.Request) (User, bool) {
+	u, ok, _ := m.ReadSession(r)
+	return u, ok
+}
+
+// ReadSession is CurrentUser, but an unread session is an error.
+func (m *Manager) ReadSession(r *http.Request) (User, bool, error) {
 	token, ok := bearerToken(r)
 	if !ok {
-		return User{}, false
+		return User{}, false, nil
 	}
 	var ip string
 	if m.missLimiter != nil {
 		ip = m.missKey(r)
-		if m.missBlockedNow(ip) {
-			return User{}, false // over the miss budget: no store read
+		if wait := m.missWait(ip); wait > 0 {
+			return User{}, false, &MissLimitError{Wait: wait} // no store read
 		}
 	}
 	u, ok, err := m.store.GetSession(r.Context(), token)
 	if err != nil {
 		// fail closed: a store that cannot answer signs nobody in
 		logStoreFailure(r.Context(), reports.New("AUT-005", nil, err, nil, safeWords...))
-		return User{}, false
+		return User{}, false, ErrSessionUnread
 	}
 	if !ok && m.missLimiter != nil {
 		m.countMiss(r.Context(), ip)
 	}
-	return u, ok
+	return u, ok, nil
 }
 
 func bearerToken(r *http.Request) (string, bool) {

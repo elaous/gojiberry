@@ -137,18 +137,20 @@ func (m *Manager) missKey(r *http.Request) string {
 	return ip
 }
 
-func (m *Manager) missBlockedNow(ip string) bool {
+// missWait is how long ip stays blocked; zero if not.
+func (m *Manager) missWait(ip string) time.Duration {
 	m.missMu.Lock()
 	defer m.missMu.Unlock()
 	until, ok := m.missBlocked[ip]
 	if !ok {
-		return false
+		return 0
 	}
-	if time.Now().After(until) {
+	wait := time.Until(until)
+	if wait <= 0 {
 		delete(m.missBlocked, ip)
-		return false
+		return 0
 	}
-	return true
+	return wait
 }
 
 func (m *Manager) countMiss(ctx context.Context, ip string) {
@@ -366,6 +368,14 @@ const (
 var ErrStoreFull = errors.New("auth: too many pending logins or sessions")
 
 var errStoreFull = ErrStoreFull
+
+// ErrSessionUnread: the session store did not answer.
+var ErrSessionUnread = errors.New("auth: session store unavailable")
+
+// MissLimitError: the client is over its miss budget.
+type MissLimitError struct{ Wait time.Duration }
+
+func (e *MissLimitError) Error() string { return "auth: too many unknown session tokens" }
 
 func (s *tokenStore[T]) get(token string) (T, bool) {
 	s.mu.Lock()
