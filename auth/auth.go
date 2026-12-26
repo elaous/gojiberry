@@ -367,6 +367,13 @@ var ErrStoreFull = errors.New("auth: too many pending logins or sessions")
 
 var errStoreFull = ErrStoreFull
 
+var (
+	// ErrSessionUnread: the session store did not answer.
+	ErrSessionUnread = errors.New("auth: session store unavailable")
+	// ErrTooManyMisses: the client is over its miss budget.
+	ErrTooManyMisses = errors.New("auth: too many unknown session tokens")
+)
+
 func (s *tokenStore[T]) get(token string) (T, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
