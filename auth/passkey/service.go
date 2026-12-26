@@ -493,6 +493,7 @@ func fail(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	code := ""
 	msg := ""
+	var blocked *auth.MissLimitError
 	// a store may wrap a sentinel with user values: answer the sentinel
 	switch {
 	case errors.Is(err, errStore):
@@ -508,7 +509,8 @@ func fail(w http.ResponseWriter, err error) {
 		code = "account_exists"
 	case errors.Is(err, ErrSessionMismatch):
 		status = http.StatusForbidden
-	case errors.Is(err, ErrRateLimited):
+	case errors.As(err, &blocked):
+		w.Header().Set("Retry-After", strconv.Itoa(int(blocked.Wait/time.Second)+1))
 		status, msg = http.StatusTooManyRequests, ErrRateLimited.Error()
 	case errors.Is(err, ErrBusy):
 		status, msg = http.StatusServiceUnavailable, ErrBusy.Error()
@@ -528,13 +530,10 @@ func fail(w http.ResponseWriter, err error) {
 // an unread session must not register as signed out
 func (s *Service) readSession(r *http.Request) (auth.User, bool, error) {
 	u, ok, err := s.sessions.ReadSession(r)
-	switch {
-	case errors.Is(err, auth.ErrTooManyMisses):
-		return u, false, ErrRateLimited
-	case err != nil:
-		return u, false, fmt.Errorf("%w: %w", errStore, err)
+	if errors.Is(err, auth.ErrSessionUnread) {
+		err = fmt.Errorf("%w: %w", errStore, err)
 	}
-	return u, ok, nil
+	return u, ok, err
 }
 
 func (s *Service) handleRegisterBegin(w http.ResponseWriter, r *http.Request) {

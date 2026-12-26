@@ -187,8 +187,8 @@ func (m *Manager) ReadSession(r *http.Request) (User, bool, error) {
 	var ip string
 	if m.missLimiter != nil {
 		ip = m.missKey(r)
-		if m.missBlockedNow(ip) {
-			return User{}, false, ErrTooManyMisses // no store read
+		if wait := m.missWait(ip); wait > 0 {
+			return User{}, false, &MissLimitError{Wait: wait} // no store read
 		}
 	}
 	u, ok, err := m.store.GetSession(r.Context(), token)

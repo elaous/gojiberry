@@ -1,9 +1,11 @@
 package passkey
 
 import (
+	"bytes"
 	"context"
 	"log"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -80,16 +82,30 @@ func TestAnUnreadSessionNeverRegistersAsSignedOut(t *testing.T) {
 }
 
 func TestATokenOverTheMissBudgetNeverRegistersAsSignedOut(t *testing.T) {
-	r := newRig(t, NewMemoryStore())
+	store := &countedCreates{MemoryStore: NewMemoryStore()}
+	r := newRig(t, store)
 	session := r.register("ana@opendocs.io", "")
+	body := []byte(`{"email":"ana@opendocs.io"}`)
+	_, begin := r.do("POST", "/auth/passkey/register/begin", "", body)
+	answer, err := r.user.Create(asJSON(t, map[string]any{"publicKey": begin["options"].(map[string]any)["publicKey"]}), origin)
+	if err != nil {
+		t.Fatal(err)
+	}
 	r.mgr.SetMissLimiter(denyAll{}, nil)
 	r.do("GET", "/auth/me", "unknown", nil)
+	made := store.n
 
-	status, out := r.do("POST", "/auth/passkey/register/begin", session, []byte(`{"email":"ana@opendocs.io"}`))
-	if status != http.StatusTooManyRequests || out["token"] != nil {
-		t.Errorf("signed in: %d %v", status, out)
+	for _, path := range []string{"register/begin", "register/finish?token=" + begin["token"].(string)} {
+		req := httptest.NewRequest("POST", "/auth/passkey/"+path, bytes.NewReader(answer))
+		req.Header.Set("Authorization", "Bearer "+session)
+		req.RemoteAddr = "127.0.0.1:1"
+		res := httptest.NewRecorder()
+		r.svc.Handler().ServeHTTP(res, req)
+		if res.Code != http.StatusTooManyRequests || res.Header().Get("Retry-After") == "" || store.n != made {
+			t.Errorf("%s: %d %v, %d accounts made", path, res.Code, res.Header(), store.n-made)
+		}
 	}
-	if tok := r.register("bo@opendocs.io", ""); tok == "" {
-		t.Error("a caller with no token can still sign up")
+	if status, out := r.do("POST", "/auth/passkey/register/finish?token="+begin["token"].(string), "", answer); status != http.StatusOK {
+		t.Errorf("a caller with no token can still sign up: %d %v", status, out)
 	}
 }

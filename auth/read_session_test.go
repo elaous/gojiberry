@@ -36,7 +36,8 @@ func TestReadSessionTellsUnreadFromSignedOut(t *testing.T) {
 	}
 	m.SetMissLimiter(denyMisses{}, nil)
 	_ = read("unknown")
-	if err := read("unknown"); !errors.Is(err, ErrTooManyMisses) {
+	var blocked *MissLimitError
+	if err := read("unknown"); !errors.As(err, &blocked) || blocked.Wait <= 0 {
 		t.Errorf("over the budget: %v", err)
 	}
 	m.SetMissLimiter(nil, nil)
