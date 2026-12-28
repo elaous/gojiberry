@@ -1,5 +1,8 @@
 # Release checklist
 
+Pushing a `v*` tag publishes the release at once, so these MUST be done before the tag is pushed. A manual
+run of the Release workflow asks you to confirm step 3.
+
 Before tagging a release:
 
 1. `make check` passes on `main` (build, vet, tests, lint, the wasm checks, the nested modules, the
