@@ -71,3 +71,15 @@ func TestServerErrorKeepsTheServersSentenceForAPerson(t *testing.T) {
 		t.Errorf("an answer without a sentence must not claim to be one: %v", got)
 	}
 }
+
+func TestAKnownCodeLeavesTheWordsToTheApp(t *testing.T) {
+	var um interface{ UserMessage() string }
+	err := serverError(429, []byte(`{"error":"slow down","code":"rate_limited"}`))
+	if errors.As(err, &um) || Code(err) != CodeRateLimited || err.Error() != "slow down" {
+		t.Errorf("known code: %v %q", err, Code(err))
+	}
+	err = serverError(429, []byte(`{"error":"come back tomorrow","code":"signup-limit"}`))
+	if !errors.As(err, &um) || Code(err) != "signup-limit" {
+		t.Errorf("an app's own code keeps its sentence: %v %q", err, Code(err))
+	}
+}

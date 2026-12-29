@@ -476,7 +476,7 @@ func (s *Service) limited(group string, h http.HandlerFunc) http.HandlerFunc {
 		if ok, wait := s.limiter.Allow(r.Context(), group+"|"+clientkey.Of(s.clientIP(r))); !ok {
 			secs := int(wait/time.Second) + 1
 			w.Header().Set("Retry-After", strconv.Itoa(secs))
-			jsonOut(w, http.StatusTooManyRequests, map[string]string{"error": ErrRateLimited.Error()})
+			refuse(w, http.StatusTooManyRequests, "rate_limited", ErrRateLimited.Error())
 			return
 		}
 		h(w, r)
@@ -489,6 +489,10 @@ func jsonOut(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func refuse(w http.ResponseWriter, status int, code, msg string) {
+	jsonOut(w, status, map[string]string{"error": msg, "code": code})
+}
+
 func fail(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	code := ""
@@ -497,34 +501,35 @@ func fail(w http.ResponseWriter, err error) {
 	// a store may wrap a sentinel with user values: answer the sentinel
 	switch {
 	case errors.Is(err, errStore):
-		status, msg = http.StatusInternalServerError, "passkey: internal error; try again shortly"
+		status, msg, code = http.StatusInternalServerError, "passkey: internal error; try again shortly", "internal"
 	case errors.Is(err, ErrNotFound):
-		status, msg = http.StatusNotFound, ErrNotFound.Error()
+		status, msg, code = http.StatusNotFound, ErrNotFound.Error(), "not_found"
 	case errors.Is(err, ErrBadChallenge):
-		status = http.StatusGone
+		status, code = http.StatusGone, "expired_challenge"
 	case errors.Is(err, ErrLastPasskey):
-		status, msg = http.StatusConflict, ErrLastPasskey.Error()
+		status, msg, code = http.StatusConflict, ErrLastPasskey.Error(), "last_passkey"
 	case errors.Is(err, ErrAlreadyCreated):
 		status = http.StatusConflict
 		code = "account_exists"
 	case errors.Is(err, ErrSessionMismatch):
-		status = http.StatusForbidden
+		status, code = http.StatusForbidden, "session_mismatch"
+	case errors.Is(err, ErrNeedEmail):
+		code = "need_email"
 	case errors.As(err, &blocked):
 		w.Header().Set("Retry-After", strconv.Itoa(int(blocked.Wait/time.Second)+1))
-		status, msg = http.StatusTooManyRequests, ErrRateLimited.Error()
+		status, msg, code = http.StatusTooManyRequests, ErrRateLimited.Error(), "rate_limited"
 	case errors.Is(err, ErrBusy):
-		status, msg = http.StatusServiceUnavailable, ErrBusy.Error()
+		status, msg, code = http.StatusServiceUnavailable, ErrBusy.Error(), "busy"
 	case errors.Is(err, auth.ErrStoreFull):
-		status, msg = http.StatusServiceUnavailable, auth.ErrStoreFull.Error()
+		status, msg, code = http.StatusServiceUnavailable, auth.ErrStoreFull.Error(), "store_full"
 	}
 	if msg == "" {
 		msg = err.Error()
 	}
-	out := map[string]string{"error": msg}
-	if code != "" {
-		out["code"] = code // for a client that tells this 409 from ErrLastPasskey's
+	if code == "" {
+		code = "failed"
 	}
-	jsonOut(w, status, out)
+	refuse(w, status, code, msg)
 }
 
 // an unread session must not register as signed out
@@ -626,7 +631,7 @@ func (s *Service) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 		var al *accountLimited
 		if errors.As(err, &al) {
 			w.Header().Set("Retry-After", strconv.Itoa(int(al.wait/time.Second)+1))
-			jsonOut(w, http.StatusTooManyRequests, map[string]string{"error": ErrRateLimited.Error()})
+			refuse(w, http.StatusTooManyRequests, "rate_limited", ErrRateLimited.Error())
 			return
 		}
 		// one answer for every failed sign-in: the cause is not the caller's
@@ -634,7 +639,7 @@ func (s *Service) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
-		jsonOut(w, http.StatusUnauthorized, map[string]string{"error": "passkey sign-in failed"})
+		refuse(w, http.StatusUnauthorized, "signin_failed", "passkey sign-in failed")
 		return
 	}
 	tok, err := s.Session(acct)
@@ -648,7 +653,7 @@ func (s *Service) handleLoginFinish(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.sessions.CurrentUser(r)
 	if !ok {
-		http.Error(w, "not signed in", http.StatusUnauthorized)
+		refuse(w, http.StatusUnauthorized, "signed_out", "not signed in")
 		return
 	}
 	if r.Method != http.MethodGet {
@@ -677,7 +682,7 @@ func (s *Service) handleCredentials(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleCredential(w http.ResponseWriter, r *http.Request) {
 	u, ok := s.sessions.CurrentUser(r)
 	if !ok {
-		http.Error(w, "not signed in", http.StatusUnauthorized)
+		refuse(w, http.StatusUnauthorized, "signed_out", "not signed in")
 		return
 	}
 	if r.Method != http.MethodDelete {

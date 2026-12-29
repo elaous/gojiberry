@@ -61,6 +61,12 @@ Adding a language is then a new file. Ids of an application SHOULD NOT reuse a g
 
 [`i18n/ptbr`](../i18n/ptbr) is a separate package, so only programs that import it carry the Portuguese text.
 
+## Refusals from the passkey server
+
+The passkey server answers every refusal with a `code` beside its English `error`. `components.ExplainError` shows the
+`err.passkey.*` message for that code, so the packs translate it. A code of an application's own (not in
+`client.ServerCodes`) keeps the server's sentence; `client.Code(err)` reads it, for the application to translate.
+
 ## Languages that are fetched when chosen
 
 Portuguese (European), Arabic and Hebrew are not in the program. Their packs are files next to the page,

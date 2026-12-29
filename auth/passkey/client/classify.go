@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -61,7 +62,35 @@ func cancelled(name, message string) error {
 
 var ErrAlreadyCreated error = &codedError{msg: "passkey: the first passkey for this account was already made in another tab or on another device; reload and add another passkey from your account if you want one", code: CodeAccountExists}
 
-const CodeAccountExists = "account_exists"
+// Codes the server sends with a refusal.
+const (
+	CodeAccountExists    = "account_exists"
+	CodeNeedEmail        = "need_email"
+	CodeExpiredChallenge = "expired_challenge"
+	CodeLastPasskey      = "last_passkey"
+	CodeSessionMismatch  = "session_mismatch"
+	CodeRateLimited      = "rate_limited"
+	CodeBusy             = "busy"
+	CodeStoreFull        = "store_full"
+	CodeNotFound         = "not_found"
+	CodeInternal         = "internal"
+	CodeSignInFailed     = "signin_failed"
+	CodeSignedOut        = "signed_out"
+	CodeFailed           = "failed"
+)
+
+// ServerCodes lists every code above.
+var ServerCodes = []string{CodeAccountExists, CodeNeedEmail, CodeExpiredChallenge, CodeLastPasskey, CodeSessionMismatch,
+	CodeRateLimited, CodeBusy, CodeStoreFull, CodeNotFound, CodeInternal, CodeSignInFailed, CodeSignedOut, CodeFailed}
+
+// Code is the refusal code err carries, or "".
+func Code(err error) string {
+	var c interface{ PasskeyCode() string }
+	if errors.As(err, &c) {
+		return c.PasskeyCode()
+	}
+	return ""
+}
 
 type codedError struct{ msg, code string }
 
@@ -78,12 +107,17 @@ func serverError(status int, body []byte) error {
 		if status == 409 && e.Code == CodeAccountExists {
 			return ErrAlreadyCreated
 		}
-		return &serverMessage{e.Error}
+		if e.Code != CodeAccountExists && slices.Contains(ServerCodes, e.Code) {
+			return &codedError{msg: e.Error, code: e.Code}
+		}
+		return &serverMessage{e.Error, e.Code}
 	}
 	return fmt.Errorf("passkey: the server answered %d", status)
 }
 
-type serverMessage struct{ text string }
+type serverMessage struct{ text, code string }
+
+func (e *serverMessage) PasskeyCode() string { return e.code }
 
 func (e *serverMessage) Error() string       { return e.text }
 func (e *serverMessage) UserMessage() string { return e.text }
