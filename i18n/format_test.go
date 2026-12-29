@@ -1,6 +1,7 @@
 package i18n
 
 import (
+	"math"
 	"testing"
 	"time"
 )
@@ -14,7 +15,7 @@ func TestNumber(t *testing.T) {
 	}{
 		{"en", 1234567.891, 2, "1,234,567.89"}, {"en", 999, 0, "999"}, {"en", 1000, 0, "1,000"},
 		{"de", 1234567.891, 2, "1.234.567,89"}, {"fr", 1234.5, 1, "1 234,5"}, {"es", 1234, 0, "1234"}, {"es", 12345, 0, "12.345"},
-		{"en", -1234.5, 1, "-1,234.5"}, {"en", -0.001, 2, "0.00"}, {"pt-BR", 1000, 0, "1,000"}, {"de-AT", 0.5, 1, "0,5"},
+		{"en", -1234.5, 1, "-1,234.5"}, {"en", -0.001, 2, "0.00"}, {"pt-BR", 1000, 0, "1.000"}, {"pt", 1234567.5, 2, "1.234.567,50"}, {"de-AT", 0.5, 1, "0,5"},
 	} {
 		if got := Number(c.lang, c.n, c.dec); got != c.want {
 			t.Errorf("%s %v: %q, want %q", c.lang, c.n, got, c.want)
@@ -38,6 +39,7 @@ func TestDateAndTime(t *testing.T) {
 		{"en", DateShort, "12/31/2026"}, {"en-GB", DateShort, "31/12/2026"}, {"en-GB", DateMedium, "31 Dec 2026"}, {"en", DateMedium, "Dec 31, 2026"}, {"en", DateLong, "December 31, 2026"},
 		{"de", DateShort, "31.12.2026"}, {"de", DateLong, "31. Dezember 2026"}, {"fr", DateLong, "31 décembre 2026"}, {"fr", DateShort, "31/12/2026"},
 		{"es", DateLong, "31 de diciembre de 2026"}, {"es", DateMedium, "31 dic 2026"}, {"ja", DateShort, "12/31/2026"},
+		{"pt-BR", DateShort, "31/12/2026"}, {"pt-BR", DateMedium, "31 de dez. de 2026"}, {"pt_br", DateLong, "31 de dezembro de 2026"},
 	} {
 		if got := Date(c.lang, d, c.style); got != c.want {
 			t.Errorf("%s %d: %q, want %q", c.lang, c.style, got, c.want)
@@ -87,6 +89,31 @@ func TestZoneAndDateTime(t *testing.T) {
 	} {
 		if got := DateTime(c.lang, at.In(c.loc)); got != c.want {
 			t.Errorf("DateTime(%q, %v) = %q, want %q", c.lang, c.loc, got, c.want)
+		}
+	}
+}
+
+func TestMoney(t *testing.T) {
+	for _, c := range []struct {
+		lang, code string
+		cents      int64
+		want       string
+	}{
+		{"pt-BR", "BRL", 123456, "R$\u00a01.234,56"},
+		{"pt-BR", "usd", -1234560, "-US$\u00a012.345,60"},
+		{"pt", "EUR", 5, "€\u00a00,05"},
+		{"en", "BRL", 123456, "R$1,234.56"},
+		{"en-US", "USD", -100, "-$1.00"},
+		{"en-GB", "USD", 100, "US$1.00"},
+		{"en", "CHF", 123456, "CHF\u00a01,234.56"},
+		{"de", "EUR", 123456, "1.234,56\u00a0€"},
+		{"fr", "USD", 123456, "1\u202f234,56\u00a0$US"},
+		{"es", "BRL", 123456, "1234,56\u00a0BRL"},
+		{"ja", "USD", 100, "$1.00"},
+		{"en", "USD", math.MinInt64, "-$92,233,720,368,547,758.08"},
+	} {
+		if got := Money(c.lang, c.code, c.cents); got != c.want {
+			t.Errorf("Money(%q, %q, %d) = %q, want %q", c.lang, c.code, c.cents, got, c.want)
 		}
 	}
 }

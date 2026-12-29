@@ -11,7 +11,13 @@ import (
 
 func TestLazyPacksAreComplete(t *testing.T) {
 	files, _ := filepath.Glob("testdata/lang-*.json")
-	if len(files) < 4 {
+	opt, _ := filepath.Glob("*/lang-*.json")
+	for _, f := range opt {
+		if !strings.HasPrefix(f, "testdata") {
+			files = append(files, f)
+		}
+	}
+	if len(files) < 5 {
 		t.Fatalf("lazy packs: %v", files)
 	}
 	ref := Default().msgs["es"]

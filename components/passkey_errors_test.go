@@ -49,3 +49,26 @@ func TestEveryPasskeyErrorMessageIsInEveryPack(t *testing.T) {
 		}
 	}
 }
+
+type refusal string
+
+func (r refusal) Error() string       { return "refused" }
+func (r refusal) PasskeyCode() string { return string(r) }
+
+func TestExplainErrorTranslatesEveryServerCode(t *testing.T) {
+	cat := i18n.Default()
+	defer func(old func(string, string) string) { Translate = old }(Translate)
+	Translate = func(id, def string) string { return cat.Text("de", id, def) }
+	for _, code := range client.ServerCodes {
+		if code == client.CodeAccountExists {
+			continue
+		}
+		info := ExplainError(refusal(code))
+		Translate = func(_, def string) string { return def }
+		english := ExplainError(refusal(code))
+		Translate = func(id, def string) string { return cat.Text("de", id, def) }
+		if info.Kind != ErrKindPasskey || info.Message == english.Message {
+			t.Errorf("%s: %q kind %q", code, info.Message, info.Kind)
+		}
+	}
+}

@@ -27,7 +27,9 @@ numbers). The shipped packs must have `#other` for every plural id (the test che
 a category falls back to `#other`, then to the English in the code. Each text takes the number as its `%d`.
 
 Numbers and dates: `i18n.Number(lang, n, decimals)`, `i18n.Percent`, `i18n.Date(lang, t, style)` and
-`i18n.Time` write them the way the language does (separators, month names, order); the number in a plural
+`i18n.Time` write them the way the language does (separators, month names, order), and
+`i18n.Money(lang, code, cents)` writes an amount with its currency (`R$ 1.234,56`). English, German, French,
+Spanish and Portuguese (Brazilian) have formats; other languages get the English ones. The number in a plural
 message is written that way too. `Catalog.Ago(lang, d)` says how long ago something was ("5 minutes ago").
 
 ## Adding a language
@@ -38,9 +40,36 @@ such as `%[2]s`). Add the language's own name to `languageNames` in the showcase
 language needs `i18n.Direction` to know it (it does for Arabic, Hebrew, Persian, Urdu and a few more) and a
 check of the page in that direction.
 
+## Messages of an application
+
+The packs above hold only the messages of gojiberry itself. An application keeps its own, one file per
+language in the same shape, and adds them to a catalog:
+
+```go
+//go:embed packs/*.json
+var packs embed.FS
+
+catalog := i18n.Default()                  // German, French and Spanish components
+err := ptbr.Add(catalog)                   // Brazilian Portuguese components
+err = catalog.AddFS(packs, "packs/*.json") // the application's own messages
+```
+
+`catalog.Check(source, "pt-BR", "ja")` compares those languages with the source messages, a map from id to
+English text, and lists missing ids, unknown ids and verbs that differ; fail a test when it returns anything.
+Run it on a catalog that holds only the application's packs, or the component ids are reported as unknown.
+Adding a language is then a new file. Ids of an application SHOULD NOT reuse a gojiberry id.
+
+[`i18n/ptbr`](../i18n/ptbr) is a separate package, so only programs that import it carry the Portuguese text.
+
+## Refusals from the passkey server
+
+The passkey server answers every refusal with a `code` beside its English `error`. `components.ExplainError` shows the
+`err.passkey.*` message for that code, so the packs translate it. A code of an application's own (not in
+`client.ServerCodes`) keeps the server's sentence; `client.Code(err)` reads it, for the application to translate.
+
 ## Languages that are fetched when chosen
 
-Portuguese, Arabic and Hebrew are not in the program. Their packs are files next to the page,
+Portuguese (European), Arabic and Hebrew are not in the program. Their packs are files next to the page,
 `static/lang-<code>.json` in the [OpenDocs repository](https://github.com/elaous/opendocs) (the same shape as the embedded packs: one
 top-level key, the language), copied beside `index.html` by its build, and fetched
 the first time the language is asked for (`?lang=ar`, the Language menu, the preferences). A visitor who never
