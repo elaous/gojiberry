@@ -94,9 +94,10 @@ func (c *Catalog) Check(source map[string]string, langs ...string) []string {
 		}
 		for id := range c.msgs[l] {
 			stem, _, plural := strings.Cut(id, "#")
-			if _, ok := source[id]; !ok && !(plural && plurals[stem]) {
-				problems = append(problems, fmt.Sprintf("%s has %q, which the source lacks", lang, id))
+			if _, ok := source[id]; ok || plural && plurals[stem] {
+				continue
 			}
+			problems = append(problems, fmt.Sprintf("%s has %q, which the source lacks", lang, id))
 		}
 	}
 	slices.Sort(problems)
