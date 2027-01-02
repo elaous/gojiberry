@@ -124,7 +124,7 @@ func Migrate(p MigrateProps) xango.Node {
 				}
 			}
 		}
-		kids = append(kids, Breadcrumbs(BreadcrumbsProps{Items: crumbs}))
+		kids = append(kids, Breadcrumbs(BreadcrumbsProps{Items: crumbs, Label: tr("migrate.top", "All files")}))
 		var rows []xango.Node
 		for _, it := range p.Items {
 			it := it

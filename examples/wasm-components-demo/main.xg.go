@@ -109,6 +109,11 @@ type state struct {
 	collabRole    components.CollabRole
 	collabResult  string
 	floatingCount int
+
+	layout layoutState
+	editor editorState
+	review reviewState
+	files  filesState
 }
 
 func containsString(list []string, v string) bool {
@@ -146,7 +151,7 @@ func chipNodes(st *state, render func()) []xango.Node {
 }
 
 func App(st *state, render func()) xango.Node {
-	return xango.Frag(
+	nodes := []xango.Node{
 		xango.El("section", nil,
 			xango.El("h2", nil, xango.Text("Link")),
 			components.Link(components.LinkProps{
@@ -640,7 +645,18 @@ func App(st *state, render func()) xango.Node {
 				}),
 			),
 		),
-	)
+	}
+	for _, group := range []func(*state, func()) []xango.Node{layoutDemos, editorDemos, reviewDemos, filesDemos} {
+		nodes = append(nodes, group(st, render)...)
+	}
+	shell := xango.Frag()
+	var hidden []xango.Attr
+	if st.review.shell {
+		shell = documentShell(st, render)
+		hidden = []xango.Attr{xango.A("hidden", "hidden")}
+	}
+	title := xango.El("h1", nil, xango.Text("Components"))
+	return xango.Frag(xango.El("main", hidden, append([]xango.Node{title}, nodes...)...), shell)
 }
 
 func wireFileUploader(document *html.Document) {
@@ -689,6 +705,9 @@ func main() {
 		dropdownSelected: []string{"go"},
 		paginationPage:   5,
 		collabRole:       components.CollabEditor,
+		layout:           newLayoutState(),
+		editor:           newEditorState(),
+		review:           newReviewState(),
 	}
 
 	var root *domrt.Root
@@ -701,6 +720,8 @@ func main() {
 			root.Update(node)
 		}
 	}
+	st.files = newFilesState(render)
+	st.review.notes = components.NewNoteEditor(render)
 	render()
 
 	wireFileUploader(document)
