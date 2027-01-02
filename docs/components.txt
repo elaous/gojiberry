@@ -384,6 +384,7 @@ type BreadcrumbItem struct {
 
 type BreadcrumbsProps struct {
 	Items []BreadcrumbItem
+	Label string // names the landmark; "" is "Breadcrumb"
 }
     BreadcrumbsProps configures Breadcrumbs.
 

@@ -54,7 +54,7 @@ func Presence(props PresenceProps) xango.Node {
 		if color == "" {
 			color = "#7c5cff"
 		}
-		return xango.El("span", []xango.Attr{xango.A("class", class), xango.A("title", title), xango.A("data-name", p.Name),
+		return xango.El("span", []xango.Attr{xango.A("class", class), xango.A("title", title), xango.A("data-name", p.Name), xango.A("role", "listitem"),
 			xango.A("style", "background:"+color)}, xango.Text(initials(orString(p.Name, p.User))))
 	}
 	people := []xango.Node{avatar(props.Self, true)}

@@ -15,6 +15,7 @@ type BreadcrumbItem struct {
 // BreadcrumbsProps configures Breadcrumbs.
 type BreadcrumbsProps struct {
 	Items []BreadcrumbItem
+	Label string // names the landmark; "" is "Breadcrumb"
 }
 
 func Breadcrumbs(props BreadcrumbsProps) xango.Node {
@@ -37,7 +38,11 @@ func Breadcrumbs(props BreadcrumbsProps) xango.Node {
 		}
 		items = append(items, xango.El("li", []xango.Attr{xango.A("class", "gj-breadcrumb-item")}, content))
 	}
-	return xango.El("nav", []xango.Attr{xango.A("class", "gj-breadcrumbs"), xango.A("aria-label", "Breadcrumb")},
+	label := props.Label
+	if label == "" {
+		label = "Breadcrumb"
+	}
+	return xango.El("nav", []xango.Attr{xango.A("class", "gj-breadcrumbs"), xango.A("aria-label", label)},
 		xango.El("ol", []xango.Attr{xango.A("class", "gj-breadcrumbs-list")}, items...),
 	)
 }

@@ -31,9 +31,16 @@ cd examples/<name> && python3 -m http.server 8080
 ## `examples/wasm-components-demo`
 
 A gallery of every component in
-`components`, each wired to real local state and mounted with
-`domrt.Mount`/`Update`. Verified against a real headless Chromium:
-every one of the 37 components driven through its actual
+`components` that draws something, each wired to real local state and mounted with
+`domrt.Mount`/`Update`. `AccessibleText`, `Announcer`, `ContextProvider` and `TypingLive` draw nothing
+visible and are left out; `coverage_test.go` fails when any other component is missing.
+
+The layout, editing, review and file components (`layout.go`, `editor.go`, `review.go`, `files.go`) show
+sample data. `demos_test.go` checks that each of their sections draws, drives a few of them and runs axe
+on `DocumentView`, which opens over the gallery because it is a whole page.
+
+The controls in `main.xg` are verified against a real headless Chromium,
+each driven through its actual
 interactivity (clicking a tab/accordion header/carousel arrow/wizard
 step, opening the dropdown and picking a multi-select option,
 removing a chip, dragging the slider, setting the date/color inputs,
