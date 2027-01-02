@@ -33,11 +33,23 @@ func componentNames(t *testing.T) []string {
 		}
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Recv != nil || !fn.Name.IsExported() || fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
+			if !ok || !fn.Name.IsExported() || fn.Type.Results == nil || len(fn.Type.Results.List) != 1 {
 				continue
 			}
 			if result, ok := fn.Type.Results.List[0].Type.(*ast.SelectorExpr); ok && result.Sel.Name == "Node" {
-				names = append(names, fn.Name.Name)
+				name := fn.Name.Name
+				if fn.Recv != nil {
+					receiver := fn.Recv.List[0].Type
+					if star, ok := receiver.(*ast.StarExpr); ok {
+						receiver = star.X
+					}
+					owner, ok := receiver.(*ast.Ident)
+					if !ok || !owner.IsExported() {
+						continue
+					}
+					name = "New" + owner.Name
+				}
+				names = append(names, name)
 			}
 		}
 	}

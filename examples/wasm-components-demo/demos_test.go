@@ -30,13 +30,20 @@ func TestDemosDrawAndRespond(t *testing.T) {
 	d.WaitSelector("#demo-Migrate")
 
 	for _, name := range demoNames(t) {
-		if name == "OpenDownloadDialog" || name == "Suggestions" {
-			continue
-		}
-		if d.Int("document.querySelector('#demo-"+name+"').children.length") < 2 {
-			t.Errorf("%s: the section is empty", name)
+		if d.Int("[...document.querySelector('#demo-"+name+"').children].slice(1).reduce((h, c) => h + c.getBoundingClientRect().height, 0) | 0") == 0 {
+			t.Errorf("%s: nothing is drawn", name)
 		}
 	}
+
+	d.Click("#demo-KeyBindings .gj-keybindings-actions button")
+	d.Press("Escape")
+	d.WaitFor("recording cancelled", "!document.querySelector('[data-capture]')")
+	d.Click("#demo-KeyBindings .gj-keybindings-actions button")
+	d.Press("Control+Shift+K")
+	d.WaitFor("the shortcut bound", "document.querySelector('#demo-KeyBindings').textContent.includes('Shift+K')")
+	d.Click("#demo-KeyBindings .gj-keybindings-actions button")
+	d.Click("#demo-KeyBindings .gj-keybindings-search")
+	d.WaitFor("recording cancelled by leaving", "!document.querySelector('[data-capture]')")
 
 	d.Click("#demo-DataTable thead input[type=checkbox]")
 	d.WaitFor("every row selected", "document.querySelector('#datatable-result').textContent === 'selected=3'")
@@ -62,6 +69,19 @@ func TestDemosDrawAndRespond(t *testing.T) {
 	}
 	d.Click(".gj-docview-toolbar button")
 	d.WaitSelector("#demo-DocumentView")
+
+	// each call stays inside the tab's deadline
+	for _, name := range demoNames(t) {
+		d.Eval(`(async () => {
+			for (let i = 0; i < 8; i++) {
+				const b = document.querySelectorAll('#demo-`+name+` button')[i];
+				if (!b) break;
+				if (b.textContent !== 'Open DocumentView') b.click();
+				await new Promise(r => setTimeout(r, 5));
+			}
+		})()`, nil)
+	}
+	d.Sleep(1000)
 
 	if errs := d.Errors(); len(errs) > 0 {
 		t.Errorf("console errors: %s", strings.Join(errs, "; "))

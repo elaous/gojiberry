@@ -37,6 +37,12 @@ func KeyBindings(props KeyBindingsProps) xango.Node {
 	})
 	words := strings.Fields(strings.ToLower(props.Query))
 	var rows []xango.Node
+	acting := false // a re-render inside a callback fires blur
+	act := func(f func()) {
+		acting = true
+		defer func() { acting = false }()
+		f()
+	}
 	for _, c := range cmds {
 		c := c
 		chords := props.Keymap.Chords(c.Name)
@@ -67,17 +73,17 @@ func KeyBindings(props KeyBindingsProps) xango.Node {
 					e.PreventDefault()
 					if k.Key == "Escape" {
 						if props.OnRecord != nil {
-							props.OnRecord("")
+							act(func() { props.OnRecord("") })
 						}
 						return
 					}
 					chord, ok := ChordFromKey(k)
 					if ok && props.OnBind != nil {
-						props.OnBind(c.Name, chord)
+						act(func() { props.OnBind(c.Name, chord) })
 					}
 				}),
 				xango.On("blur", func(xango.Event) {
-					if props.OnRecord != nil {
+					if !acting && props.OnRecord != nil {
 						props.OnRecord("")
 					}
 				}),
@@ -95,7 +101,7 @@ func KeyBindings(props KeyBindingsProps) xango.Node {
 		btn := func(label, action string, on func()) xango.Node {
 			attrs := []xango.Attr{xango.A("class", "gj-keybindings-button"), xango.A("type", "button"), xango.A("data-action", action+":"+string(c.Name))}
 			if on != nil {
-				attrs = append(attrs, xango.On("click", func(xango.Event) { on() }))
+				attrs = append(attrs, xango.On("click", func(xango.Event) { act(on) }))
 			}
 			return xango.El("button", attrs, xango.Text(label))
 		}
@@ -138,7 +144,7 @@ func KeyBindings(props KeyBindingsProps) xango.Node {
 	if props.OnResetAll != nil {
 		head = append(head, xango.El("button", []xango.Attr{
 			xango.A("class", "gj-keybindings-button"), xango.A("type", "button"), xango.A("data-action", "reset-all"),
-			xango.On("click", func(xango.Event) { props.OnResetAll() }),
+			xango.On("click", func(xango.Event) { act(props.OnResetAll) }),
 		}, xango.Text("Reset all")))
 	}
 	out := []xango.Node{xango.El("div", []xango.Attr{xango.A("class", "gj-keybindings-head")}, head...)}

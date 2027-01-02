@@ -721,6 +721,7 @@ func main() {
 		}
 	}
 	st.files = newFilesState(render)
+	st.review.notes = components.NewNoteEditor(render)
 	render()
 
 	wireFileUploader(document)

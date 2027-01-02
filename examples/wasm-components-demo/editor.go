@@ -40,6 +40,10 @@ type editorState struct {
 	captionTrack  string
 	caption       components.CaptionDraft
 	suggestOpen   bool
+	current       int
+	style         string
+	target        string
+	captionNote   string
 }
 
 func newEditorState() editorState {
@@ -49,8 +53,10 @@ func newEditorState() editorState {
 		themeSet: tokens.Default(),
 		keymap:   canvas.DefaultKeymap(),
 		spellOn:  true,
+		current:  1,
+		target:   "pt-BR",
 		gate:     "warn",
-		console:  []components.ConsoleLine{{Text: "help", Kind: "in"}, {Text: "Type a command.", Kind: "out"}},
+		console:  []components.ConsoleLine{{Text: "help", Kind: "cmd"}, {Text: "Type a command."}},
 		fidelity: "pdf",
 		page:     components.PageSetup{Paper: "a4", Margins: [4]float64{72, 72, 72, 72}},
 	}
@@ -111,9 +117,10 @@ func editorDemos(st *state, render func()) []xango.Node {
 		),
 		demo("StylePicker",
 			components.StylePicker(components.StylePickerProps{
-				Styles: canvas.DefaultStyles(),
-				Base:   canvas.TextStyle{FontFamily: "serif", FontSize: 16},
-				OnPick: func(name string, _ bool) { note(name) },
+				Styles:  canvas.DefaultStyles(),
+				Current: e.style,
+				Base:    canvas.TextStyle{FontFamily: "serif", FontSize: 16},
+				OnPick:  func(name string, _ bool) { e.style = name; note(name) },
 			}),
 		),
 		demo("ThemeEditor",
@@ -143,7 +150,16 @@ func editorDemos(st *state, render func()) []xango.Node {
 					}
 					render()
 				},
-				OnReset:    func(canvas.Command) { e.keymap = canvas.DefaultKeymap(); render() },
+				OnReset: func(c canvas.Command) {
+					for _, chord := range e.keymap.Chords(c) {
+						delete(e.keymap, chord)
+					}
+					defaults := canvas.DefaultKeymap()
+					for _, chord := range defaults.Chords(c) {
+						e.keymap[chord] = c
+					}
+					render()
+				},
 				OnResetAll: func() { e.keymap = canvas.DefaultKeymap(); render() },
 			}),
 		),
@@ -155,12 +171,12 @@ func editorDemos(st *state, render func()) []xango.Node {
 				WholeWord:     e.wholeWord,
 				Regex:         e.regex,
 				Count:         3,
-				Current:       1,
+				Current:       e.current,
 				OnQuery:       func(s string) { e.find = s; render() },
 				OnReplacement: func(s string) { e.replace = s; render() },
 				OnOptions:     func(c, w, r bool) { e.matchCase, e.wholeWord, e.regex = c, w, r; render() },
-				OnNext:        act("next"),
-				OnPrev:        act("previous"),
+				OnNext:        func() { e.current = e.current%3 + 1; note("next") },
+				OnPrev:        func() { e.current = (e.current+1)%3 + 1; note("previous") },
 				OnReplace:     act("replace"),
 				OnReplaceAll:  act("replace all"),
 				OnClose:       act("close"),
@@ -171,8 +187,9 @@ func editorDemos(st *state, render func()) []xango.Node {
 				Detected:       "English",
 				OnUseDetected:  act("use detected"),
 				Targets:        []components.LanguageTarget{{Code: "pt-BR", Name: "Português (Brasil)"}, {Code: "fr", Name: "Français"}},
-				Target:         "pt-BR",
-				Translation:    "Olá, mundo",
+				Target:         e.target,
+				Translation:    map[string]string{"pt-BR": "Olá, mundo", "fr": "Bonjour le monde"}[e.target],
+				OnTarget:       func(code string) { e.target = code; render() },
 				HasSelection:   true,
 				GrammarEnabled: true,
 				Checked:        true,
@@ -188,7 +205,7 @@ func editorDemos(st *state, render func()) []xango.Node {
 			components.SpellPanel(components.SpellPanelProps{
 				Enabled:  e.spellOn,
 				Language: "en",
-				Items:    []components.SpellItem{{Word: "teh", Count: 2, Suggestions: []string{"the", "tea"}}},
+				Items:    spellItems(e.spellOn),
 				OnToggle: func(on bool) { e.spellOn = on; render() },
 				OnPick:   func(w, s string) { note(w + " to " + s) },
 				OnIgnore: func(w string) { note("ignore " + w) },
@@ -200,8 +217,8 @@ func editorDemos(st *state, render func()) []xango.Node {
 			components.CheckPanel(components.CheckPanelProps{
 				Checked: true,
 				Findings: []components.CheckFinding{
-					{Rule: "image-alt", Severity: "error", Message: "Image has no description", Fix: "alt", FixLabel: "Describe"},
-					{Rule: "heading-order", Severity: "warning", Message: "Heading level is skipped", Text: "Results"},
+					{Rule: "image-alt", Severity: "error", Message: "Image has no description", Fix: "Say what the image shows, or mark it decorative.", FixLabel: "Describe"},
+					{Rule: "heading-order", Severity: "warning", Message: "Heading level is skipped", Fix: "Use the next level down.", Text: "Results"},
 				},
 				Gate:    e.gate,
 				OnGate:  func(m string) { e.gate = m; render() },
@@ -213,11 +230,15 @@ func editorDemos(st *state, render func()) []xango.Node {
 		demo("ConsolePanel",
 			components.ConsolePanel(components.ConsoleProps{
 				Lines:   e.console,
-				Prompt:  ">",
+				Prompt:  "demo",
 				Input:   e.consoleInput,
 				OnInput: func(s string) { e.consoleInput = s; render() },
 				OnSubmit: func() {
-					e.console = append(slices.Clone(e.console), components.ConsoleLine{Text: e.consoleInput, Kind: "in"})
+					if e.consoleInput == "" {
+						return
+					}
+					e.console = append(slices.Clone(e.console), components.ConsoleLine{Text: e.consoleInput, Kind: "cmd"},
+						components.ConsoleLine{Text: "This demo runs no commands."})
 					e.consoleInput = ""
 					render()
 				},
@@ -230,7 +251,7 @@ func editorDemos(st *state, render func()) []xango.Node {
 				Format:   e.fidelity,
 				OnFormat: func(n string) { e.fidelity = n; render() },
 				Export: components.FidelityReport{Known: true, Losses: []components.FidelityLoss{
-					{Feature: "Comments", Treatment: "dropped", Note: "Not written to this format", Count: 2},
+					{Feature: "comment", Treatment: "dropped", Note: "content-lost", Count: 2},
 				}},
 			}),
 		),
@@ -247,7 +268,15 @@ func editorDemos(st *state, render func()) []xango.Node {
 				OnTrack: func(s string) { e.captionTrack = s; render() },
 				Draft:   e.caption,
 				OnDraft: func(d components.CaptionDraft) { e.caption = d; render() },
-				OnAdd:   act("add caption"),
+				OnAdd: func() {
+					track, message := components.AddCaption(e.captionTrack, e.caption)
+					if track != e.captionTrack {
+						e.captionTrack, e.caption = track, components.CaptionDraft{}
+					}
+					e.captionNote = message
+					render()
+				},
+				Message: e.captionNote,
 			}),
 		),
 		demo("Suggestions",
@@ -268,4 +297,11 @@ func editorDemos(st *state, render func()) []xango.Node {
 			components.MarkdownText("**Bold**, _italic_ and `code`, with a [link](https://example.com)."),
 		),
 	}
+}
+
+func spellItems(on bool) []components.SpellItem {
+	if !on {
+		return nil
+	}
+	return []components.SpellItem{{Word: "teh", Count: 2, Suggestions: []string{"the", "tea"}}}
 }

@@ -36,7 +36,8 @@ A gallery of every component in
 visible and are left out; `coverage_test.go` fails when any other component is missing.
 
 The layout, editing, review and file components (`layout.go`, `editor.go`, `review.go`, `files.go`) show
-sample data. `demos_test.go` checks that each of their sections draws, drives a few of them and runs axe
+sample data in local state. `demos_test.go` checks that each of their sections draws, clicks their first
+buttons, drives a few of them and runs axe
 on `DocumentView`, which opens over the gallery because it is a whole page.
 
 The controls in `main.xg` are verified against a real headless Chromium,
